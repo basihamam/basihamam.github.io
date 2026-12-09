@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YKS Radar & Deneme Stüdyosu — TYT & AYT</title>
+  <link rel="stylesheet" href="css/yks.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span>🎯 YKS Radar & Deneme Stüdyosu</span>
+        <span class="brand-badge">TYT + AYT 2026</span>
+      </div>
+      <nav class="nav-links">
+        <a class="pill-link" href="../">⚽ Kelime Maçı</a>
+        <a class="pill-link" href="../dnd/">🐉 D&D AI DM</a>
+        <button class="btn-ghost" id="themeToggle" type="button">🌓 Tema</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <h1>YKS (TYT & AYT) Deneme Sınavları, 2018–2025 Analiz & Müfredat Kontrolü</h1>
+        <p>
+          Geçmiş ÖSYM sorularının (2018–2025) konu ağırlıklarını tarar, güncel MEB müfredatında olup olmadığını denetler,
+          çıkma ihtimali en yüksek sorulardan sana özel TYT / AYT denemesi oluşturup teslim eder.
+        </p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn-primary" id="quickSendBtn" type="button">⚡ Bana Yüksek İhtimalli Deneme Hazırla</button>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="deneme" type="button">📝 Deneme Çöz (TYT & AYT)</button>
+      <button class="tab-btn" data-tab="analiz" type="button">📊 Geçmiş YKS Analizi & Müfredat</button>
+      <button class="tab-btn" data-tab="uretici" type="button">🎯 Akıllı Deneme Gönderici</button>
+    </div>
+
+    <!-- ==================== SEKME 1: DENEME ÇÖZ ==================== -->
+    <section class="tab-panel active" id="tab-deneme">
+      <div class="card" id="packSelectorCard">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;">Deneme Paketi Seç</h2>
+            <p class="muted" style="margin:4px 0 0; font-size:13px;">Tüm sorular güncel 2026 MEB/ÖSYM müfredatına göre doğrulanmıştır.</p>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700;">
+            <input type="checkbox" id="instantFeedbackChk" checked />
+            Anında Cevap & Çözüm Göster (Pratik Modu)
+          </label>
+        </div>
+
+        <div class="grid-cards" id="packGrid">
+          <button class="pack-btn selected" data-pack="tyt-full" type="button">
+            <div class="pack-title">📘 TYT Karma Yüksek İhtimal Denemesi</div>
+            <div class="pack-meta">Türkçe, Matematik, Geometri, Fen ve Sosyal • ÖSYM Tarzı</div>
+          </button>
+          <button class="pack-btn" data-pack="ayt-say" type="button">
+            <div class="pack-title">🧪 AYT Sayısal Yüksek İhtimal Denemesi</div>
+            <div class="pack-meta">AYT Matematik, Geometri, Fizik, Kimya, Biyoloji</div>
+          </button>
+          <button class="pack-btn" data-pack="ayt-ea" type="button">
+            <div class="pack-title">📚 AYT Eşit Ağırlık / Sözel Denemesi</div>
+            <div class="pack-meta">AYT Matematik, Edebiyat, Tarih-1, Coğrafya-1</div>
+          </button>
+          <button class="pack-btn" data-pack="subject-mini" type="button">
+            <div class="pack-title">⚡ Ders Bazlı Mini Tarama</div>
+            <div class="pack-meta">Tek bir dersteki en yüksek ihtimalli soruları çöz</div>
+          </button>
+        </div>
+
+        <div class="controls-row" id="subjectFilterRow" style="display:none;">
+          <label for="miniSubjectSelect" style="font-weight:700; font-size:14px;">Ders Seç:</label>
+          <select id="miniSubjectSelect"></select>
+        </div>
+
+        <div class="controls-row" style="margin-top:14px;">
+          <button class="btn-primary" id="startExamBtn" type="button">🚀 Denemeyi Başlat</button>
+          <span class="muted" id="packInfoText" style="font-size:13px;"></span>
+        </div>
+      </div>
+
+      <!-- AKTİF SINAV ALANI -->
+      <div id="examArena" class="hidden">
+        <div class="exam-layout">
+          <div class="card">
+            <div class="exam-header">
+              <div>
+                <strong id="activeExamTitle">TYT Denemesi</strong>
+                <div class="muted" style="font-size:12px;" id="activeExamProgress">Soru 1 / 20</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div class="timer-box" id="examTimer">00:00</div>
+                <button class="btn-secondary" id="flagQuestionBtn" type="button">🚩 İşaretle</button>
+                <button class="btn-secondary" id="finishExamBtn" type="button">✅ Sınavı Bitir</button>
+              </div>
+            </div>
+
+            <div class="q-meta-bar" id="qMetaBar"></div>
+            <div class="q-stem" id="qStem"></div>
+            <div class="options-list" id="qOptions"></div>
+            <div class="solution-box hidden" id="qSolution"></div>
+
+            <div class="controls-row" style="justify-content:space-between; margin-top:16px;">
+              <button class="btn-secondary" id="prevQBtn" type="button">← Önceki</button>
+              <button class="btn-primary" id="nextQBtn" type="button">Sonraki →</button>
+            </div>
+          </div>
+
+          <aside class="card">
+            <h3 style="margin-bottom:6px;">Optik Form / Soru Paleti</h3>
+            <p class="muted" style="margin:0; font-size:12px;">
+              Mavi: İşaretli • Turuncu Çerçeve: Kontrol Edilecek
+            </p>
+            <div class="palette-grid" id="qPalette"></div>
+            <div style="margin-top:14px; font-size:13px;" id="liveStatsMini"></div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- SONUÇ RAPORU -->
+      <div id="examResultCard" class="card hidden"></div>
+    </section>
+
+    <!-- ==================== SEKME 2: GEÇMİŞ ANALİZ & MÜFREDAT ==================== -->
+    <section class="tab-panel" id="tab-analiz">
+      <div class="grid-cards" id="analysisKpis" style="margin-bottom:16px;"></div>
+
+      <div class="card">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;">2018–2025 ÖSYM Soru Dağılımı & Müfredat Denetimi</h2>
+            <p class="muted" style="margin:4px 0 0; font-size:13px;">
+              Her konu 8 yıllık ÖSYM verisiyle puanlanır ve seçtiğiniz sınav yılı müfredatına göre denetlenir.
+            </p>
+          </div>
+          <div>
+            <label for="curriculumYearSelect" style="font-size:13px; font-weight:700; margin-right:6px;">Müfredat Referansı:</label>
+            <select id="curriculumYearSelect">
+              <option value="2026">2026–2027 Güncel YKS Müfredatı</option>
+              <option value="2028">2028+ Maarif Modeli Önizleme</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <select id="filterExam">
+            <option value="ALL">Tüm Oturumlar (TYT + AYT)</option>
+            <option value="TYT">Sadece TYT</option>
+            <option value="AYT">Sadece AYT</option>
+          </select>
+          <select id="filterSubject">
+            <option value="ALL">Tüm Dersler</option>
+          </select>
+          <select id="filterStatus">
+            <option value="ALL">Tüm Müfredat Durumları</option>
+            <option value="var">✓ Müfredatta Var</option>
+            <option value="daraltildi">⚠ Kapsam Daraltıldı</option>
+            <option value="kaldirildi">✗ Müfredattan Kaldırıldı</option>
+          </select>
+          <input type="text" id="filterSearch" placeholder="Konu veya ders ara (örn: İntegral, Paragraf)..." style="flex:1; min-width:210px;" />
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Oturum</th>
+                <th>Ders</th>
+                <th>Konu</th>
+                <th class="num-cell">2018</th>
+                <th class="num-cell">2019</th>
+                <th class="num-cell">2020</th>
+                <th class="num-cell">2021</th>
+                <th class="num-cell">2022</th>
+                <th class="num-cell">2023</th>
+                <th class="num-cell">2024</th>
+                <th class="num-cell">2025</th>
+                <th class="num-cell">Top.</th>
+                <th>Çıkma İhtimali</th>
+                <th>Müfredat Durumu</th>
+              </tr>
+            </thead>
+            <tbody id="matrixTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SEKME 3: AKILLI DENEME GÖNDERİCİ ==================== -->
+    <section class="tab-panel" id="tab-uretici">
+      <div class="card">
+        <h2>🎯 Geçmiş Soruları Tara & Yüksek İhtimalli Deneme Gönder</h2>
+        <p class="muted" style="font-size:14px;">
+          Motor; 2018–2025 ÖSYM soru yoğunluğunu analiz eder, güncel müfredattan kaldırılmış konuları otomatik eler
+          ve yalnızca müfredata uygun + çıkma olasılığı yüksek sorulardan oluşan sana özel denemeyi teslim eder.
+        </p>
+
+        <div class="grid-cards" style="margin-top:14px;">
+          <div class="kpi-card">
+            <label for="genTrack" class="kpi-label">1. Hedef Alan</label>
+            <select id="genTrack" style="width:100%; margin-top:6px;">
+              <option value="TYT">TYT (Genel Yetenek / Tüm Dersler)</option>
+              <option value="SAY">AYT Sayısal (Mat + Geo + Fen)</option>
+              <option value="EA">AYT Eşit Ağırlık (Mat + Edb + Tar/Coğ)</option>
+              <option value="MIX">Karma (TYT + AYT En Kritik Sorular)</option>
+            </select>
+          </div>
+
+          <div class="kpi-card">
+            <label for="genCurriculum" class="kpi-label">2. Müfredat Filtresi</label>
+            <select id="genCurriculum" style="width:100%; margin-top:6px;">
+              <option value="2026">2026–2027 Güncel Müfredat (Strict)</option>
+              <option value="2028">2028 Maarif Modeli (İntegralsiz)</option>
+            </select>
+          </div>
+
+          <div class="kpi-card">
+            <label for="genMinProb" class="kpi-label">3. Min. Çıkma İhtimali: <span id="genMinProbLabel">%90</span></label>
+            <input type="range" id="genMinProb" min="50" max="99" value="90" style="width:100%; margin-top:12px;" />
+          </div>
+
+          <div class="kpi-card">
+            <label for="genCount" class="kpi-label">4. Soru Sayısı</label>
+            <select id="genCount" style="width:100%; margin-top:6px;">
+              <option value="10">10 Soru (Hızlı VIP Tarama)</option>
+              <option value="15" selected>15 Soru (Odaklı Deneme)</option>
+              <option value="25">25 Soru (Kapsamlı Paket)</option>
+              <option value="40">Maksimum Mevcut Havuz</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px; background:var(--panel-2); box-shadow:none;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+            <div>
+              <strong>✨ İsteğe Bağlı: Gemini AI ile Taze ÖSYM Sorusu Üret</strong>
+              <div class="muted" style="font-size:12px;">
+                API anahtarın yalnızca tarayıcında (localStorage) saklanır; GitHub'a gönderilmez. Anahtar girmezsen doğrulanmış yerel banka kullanılır.
+              </div>
+            </div>
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700;">
+              <input type="checkbox" id="useAiToggle" />
+              AI ile 5 Ek Özgün Soru Üret
+            </label>
+          </div>
+          <div class="controls-row" style="margin-top:10px; margin-bottom:0;">
+            <input type="password" id="geminiKeyInput" placeholder="Gemini API Key (opsiyonel — tarayıcıda saklanır)" style="flex:1; min-width:240px;" />
+            <button class="btn-secondary" id="saveKeyBtn" type="button">💾 Anahtarı Kaydet</button>
+          </div>
+        </div>
+
+        <div class="controls-row" style="margin-top:14px;">
+          <button class="btn-primary" id="runSmartGeneratorBtn" type="button">🔍 Geçmişi Tara, Müfredatı Denetle & Denememi Gönder</button>
+        </div>
+
+        <div id="generatorPipelineWrap" class="hidden" style="margin-top:14px;">
+          <h3 style="margin-bottom:8px;">Analiz & Müfredat Denetim Günlüğü</h3>
+          <div class="pipeline-log" id="pipelineLog"></div>
+        </div>
+
+        <div id="generatedDeliveryCard" class="hidden" style="margin-top:16px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+            <h3 style="margin:0;" id="deliveryTitle">Özel Denemen Hazır!</h3>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button class="btn-primary" id="solveGeneratedBtn" type="button">📝 Sitede Hemen Çöz</button>
+              <button class="btn-secondary" id="downloadHtmlBtn" type="button">🖨️ Yazdırılabilir Kitapçık (.html)</button>
+              <button class="btn-secondary" id="copyMarkdownBtn" type="button">📋 Metin / WhatsApp Kopyala</button>
+              <button class="btn-secondary" id="downloadJsonBtn" type="button">💾 JSON İndir</button>
+            </div>
+          </div>
+          <div id="deliverySummaryList" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="data/curriculum-matrix.js"></script>
+  <script src="data/questions-bank.js"></script>
+  <script src="js/yks-app.js"></script>
+</body>
+</html>
