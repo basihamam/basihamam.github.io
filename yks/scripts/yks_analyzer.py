@@ -16,18 +16,29 @@ from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 MATRIX_JS = ROOT_DIR / "data" / "curriculum-matrix.js"
-BANK_JS = ROOT_DIR / "data" / "questions-bank.js"
+BANK_FILES = [
+    ROOT_DIR / "data" / "tyt-turkce.js",
+    ROOT_DIR / "data" / "tyt-mat-geo.js",
+    ROOT_DIR / "data" / "tyt-fen-sosyal.js",
+    ROOT_DIR / "data" / "ayt-sayisal.js",
+    ROOT_DIR / "data" / "ayt-ea-sozel.js",
+]
 LETTERS = ["A", "B", "C", "D", "E"]
 
 
 def _extract_js_array(path: Path, var_name: str) -> list[dict[str, Any]]:
-    """Parse a window.<VAR> = [ ... ]; JS data file into Python objects safely."""
+    """Parse a window.<VAR> = [...] or window.<VAR>.push(...) JS file into Python objects."""
     text = path.read_text(encoding="utf-8")
-    pattern = rf"window\.{re.escape(var_name)}\s*=\s*(\[[\s\S]*\]);"
-    match = re.search(pattern, text)
-    if not match:
-        raise ValueError(f"Could not locate window.{var_name} in {path}")
-    src = match.group(1)
+    assign_pat = rf"window\.{re.escape(var_name)}\s*=\s*(\[[\s\S]*\]);"
+    push_pat = rf"window\.{re.escape(var_name)}\.push\(\s*([\s\S]*)\s*\);"
+    match = re.search(assign_pat, text)
+    if match:
+        src = match.group(1)
+    else:
+        push_match = re.search(push_pat, text)
+        if not push_match:
+            raise ValueError(f"Could not locate window.{var_name} in {path}")
+        src = "[" + push_match.group(1) + "]"
 
     # Tokenize string-aware so colons/slashes inside "..." are never altered.
     out: list[str] = []
@@ -192,7 +203,10 @@ def main() -> None:
     args = parser.parse_args()
 
     matrix = _extract_js_array(MATRIX_JS, "YKS_CURRICULUM_MATRIX")
-    bank = _extract_js_array(BANK_JS, "YKS_QUESTIONS_BANK")
+    bank: list[dict[str, Any]] = []
+    for bf in BANK_FILES:
+        if bf.exists():
+            bank.extend(_extract_js_array(bf, "YKS_QUESTIONS_BANK"))
 
     eligible_topics, excluded_topics = analyze_history(matrix, args.track, args.year, args.min_prob)
     questions, rejected_questions = build_exam(bank, args.track, args.year, args.min_prob, args.limit)

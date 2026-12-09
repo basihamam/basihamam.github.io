@@ -50,27 +50,27 @@
             <p class="muted" style="margin:4px 0 0; font-size:13px;">Tüm sorular güncel 2026 MEB/ÖSYM müfredatına göre doğrulanmıştır.</p>
           </div>
           <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700;">
-            <input type="checkbox" id="instantFeedbackChk" checked />
-            Anında Cevap & Çözüm Göster (Pratik Modu)
+            <input type="checkbox" id="instantFeedbackChk" />
+            Pratik Modu (İşaretleyince Anında Çözümü Göster)
           </label>
         </div>
 
         <div class="grid-cards" id="packGrid">
           <button class="pack-btn selected" data-pack="tyt-full" type="button">
-            <div class="pack-title">📘 TYT Karma Yüksek İhtimal Denemesi</div>
-            <div class="pack-meta">Türkçe, Matematik, Geometri, Fen ve Sosyal • ÖSYM Tarzı</div>
+            <div class="pack-title">📘 TYT Tam Deneme (120 Soru • 165 Dk)</div>
+            <div class="pack-meta">40 Türkçe • 40 Mat/Geo • 20 Fen • 20 Sosyal — Gerçek ÖSYM Formatı</div>
           </button>
           <button class="pack-btn" data-pack="ayt-say" type="button">
-            <div class="pack-title">🧪 AYT Sayısal Yüksek İhtimal Denemesi</div>
-            <div class="pack-meta">AYT Matematik, Geometri, Fizik, Kimya, Biyoloji</div>
+            <div class="pack-title">🧪 AYT Sayısal Tam Deneme (80 Soru • 180 Dk)</div>
+            <div class="pack-meta">40 AYT Mat/Geo • 14 Fizik • 13 Kimya • 13 Biyoloji</div>
           </button>
           <button class="pack-btn" data-pack="ayt-ea" type="button">
-            <div class="pack-title">📚 AYT Eşit Ağırlık / Sözel Denemesi</div>
-            <div class="pack-meta">AYT Matematik, Edebiyat, Tarih-1, Coğrafya-1</div>
+            <div class="pack-title">📚 AYT Eşit Ağırlık Tam Deneme (80 Soru • 180 Dk)</div>
+            <div class="pack-meta">40 AYT Mat/Geo • 24 Edebiyat • 10 Tarih-1 • 6 Coğrafya-1</div>
           </button>
           <button class="pack-btn" data-pack="subject-mini" type="button">
-            <div class="pack-title">⚡ Ders Bazlı Mini Tarama</div>
-            <div class="pack-meta">Tek bir dersteki en yüksek ihtimalli soruları çöz</div>
+            <div class="pack-title">⚡ Ders Bazlı Tam Branş Denemesi</div>
+            <div class="pack-meta">Sadece seçtiğin dersteki uzun ÖSYM sorularını çöz</div>
           </button>
         </div>
 
@@ -117,6 +117,7 @@
             <p class="muted" style="margin:0; font-size:12px;">
               Mavi: İşaretli • Turuncu Çerçeve: Kontrol Edilecek
             </p>
+            <div id="paletteSectionNav" style="display:flex; flex-wrap:wrap; gap:5px; margin-top:10px;"></div>
             <div class="palette-grid" id="qPalette"></div>
             <div style="margin-top:14px; font-size:13px;" id="liveStatsMini"></div>
           </aside>
@@ -228,10 +229,10 @@
           <div class="kpi-card">
             <label for="genCount" class="kpi-label">4. Soru Sayısı</label>
             <select id="genCount" style="width:100%; margin-top:6px;">
-              <option value="10">10 Soru (Hızlı VIP Tarama)</option>
-              <option value="15" selected>15 Soru (Odaklı Deneme)</option>
-              <option value="25">25 Soru (Kapsamlı Paket)</option>
-              <option value="40">Maksimum Mevcut Havuz</option>
+              <option value="20">20 Soru (Hızlı VIP Tarama)</option>
+              <option value="40">40 Soru (Tek Oturum Ana Test)</option>
+              <option value="80">80 Soru (Tam AYT Boyutu)</option>
+              <option value="120" selected>120 Soru (Tam TYT / Maksimum Havuz)</option>
             </select>
           </div>
         </div>
@@ -281,7 +282,11 @@
   </main>
 
   <script src="data/curriculum-matrix.js"></script>
-  <script src="data/questions-bank.js"></script>
+  <script src="data/tyt-turkce.js"></script>
+  <script src="data/tyt-mat-geo.js"></script>
+  <script src="data/tyt-fen-sosyal.js"></script>
+  <script src="data/ayt-sayisal.js"></script>
+  <script src="data/ayt-ea-sozel.js"></script>
   <script src="js/yks-app.js"></script>
 </body>
 </html>

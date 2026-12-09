@@ -20,9 +20,26 @@
     flags: {},
     finished: false,
     secondsElapsed: 0,
+    totalSecondsLimit: 0,
     timerId: null,
     generatedExam: null
   };
+
+  const SUBJECT_ORDER = [
+    "Türkçe", "Tarih", "Coğrafya", "Felsefe", "Din Kültürü",
+    "Matematik", "Geometri", "Fizik", "Kimya", "Biyoloji",
+    "AYT Edebiyat", "AYT Tarih-1", "AYT Coğrafya-1",
+    "AYT Matematik", "AYT Geometri", "AYT Fizik", "AYT Kimya", "AYT Biyoloji"
+  ];
+
+  function sortExamQuestions(list) {
+    return [...list].sort((a, b) => {
+      const ia = SUBJECT_ORDER.indexOf(a.subject);
+      const ib = SUBJECT_ORDER.indexOf(b.subject);
+      if (ia !== ib) return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+      return String(a.id).localeCompare(String(b.id));
+    });
+  }
 
   function escapeHtml(str) {
     return String(str ?? "")
@@ -90,28 +107,33 @@
     const valid = validBankFor2026();
     if (packId === "tyt-full") {
       return {
-        title: "TYT Yüksek İhtimal Karma Denemesi",
-        questions: valid.filter((q) => q.exam === "TYT")
+        title: "TYT Tam Deneme (120 Soru • 165 Dk)",
+        minutes: 165,
+        questions: sortExamQuestions(valid.filter((q) => q.exam === "TYT"))
       };
     }
     if (packId === "ayt-say") {
       return {
-        title: "AYT Sayısal Yüksek İhtimal Denemesi",
-        questions: valid.filter((q) => q.exam === "AYT" && q.track === "SAY")
+        title: "AYT Sayısal Tam Deneme (80 Soru • 180 Dk)",
+        minutes: 180,
+        questions: sortExamQuestions(valid.filter((q) => q.exam === "AYT" && q.track === "SAY"))
       };
     }
     if (packId === "ayt-ea") {
       return {
-        title: "AYT Eşit Ağırlık / Sözel Karma Denemesi",
-        questions: valid.filter(
+        title: "AYT Eşit Ağırlık Tam Deneme (80 Soru • 180 Dk)",
+        minutes: 180,
+        questions: sortExamQuestions(valid.filter(
           (q) => q.exam === "AYT" && (q.track === "EA" || q.subject === "AYT Matematik" || q.subject === "AYT Geometri")
-        )
+        ))
       };
     }
     const subj = document.getElementById("miniSubjectSelect").value;
+    const qs = sortExamQuestions(valid.filter((q) => q.subject === subj));
     return {
-      title: `${subj} — Yüksek İhtimalli Tarama`,
-      questions: valid.filter((q) => q.subject === subj)
+      title: `${subj} — Tam Branş Tarama (${qs.length} Soru)`,
+      minutes: Math.max(15, Math.round(qs.length * 1.6)),
+      questions: qs
     };
   }
 
@@ -143,11 +165,11 @@
 
     document.getElementById("startExamBtn").addEventListener("click", () => {
       const pack = getPackQuestions(state.selectedPack);
-      startExam(pack.title, pack.questions);
+      startExam(pack.title, pack.questions, pack.minutes);
     });
   }
 
-  function startExam(title, questions) {
+  function startExam(title, questions, minutes) {
     if (!questions || questions.length === 0) {
       alert("Seçili kriterlerde soru bulunamadı.");
       return;
@@ -155,12 +177,13 @@
     if (state.timerId) clearInterval(state.timerId);
 
     state.activeTitle = title;
-    state.activeQuestions = questions;
+    state.activeQuestions = sortExamQuestions(questions);
     state.currentIndex = 0;
     state.answers = {};
     state.flags = {};
     state.finished = false;
     state.secondsElapsed = 0;
+    state.totalSecondsLimit = (minutes || Math.max(20, Math.round(questions.length * 1.5))) * 60;
 
     document.getElementById("examResultCard").classList.add("hidden");
     document.getElementById("examArena").classList.remove("hidden");
@@ -175,15 +198,40 @@
       }
     }, 1000);
 
+    renderSectionJumpers();
     renderQuestion();
     renderPalette();
     document.getElementById("examArena").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function updateTimerUI() {
-    const mins = String(Math.floor(state.secondsElapsed / 60)).padStart(2, "0");
-    const secs = String(state.secondsElapsed % 60).padStart(2, "0");
-    document.getElementById("examTimer").textContent = `${mins}:${secs}`;
+    const rem = Math.max(0, state.totalSecondsLimit - state.secondsElapsed);
+    const hrs = Math.floor(rem / 3600);
+    const mins = String(Math.floor((rem % 3600) / 60)).padStart(2, "0");
+    const secs = String(rem % 60).padStart(2, "0");
+    document.getElementById("examTimer").textContent =
+      hrs > 0 ? `⏳ ${hrs}:${mins}:${secs}` : `⏳ ${mins}:${secs}`;
+  }
+
+  function renderSectionJumpers() {
+    const nav = document.getElementById("paletteSectionNav");
+    if (!nav) return;
+    const seen = [];
+    state.activeQuestions.forEach((q, idx) => {
+      if (!seen.some((s) => s.subject === q.subject)) {
+        seen.push({ subject: q.subject, idx });
+      }
+    });
+    nav.innerHTML = seen.map((s) =>
+      `<button type="button" class="pill-link" style="padding:4px 9px; font-size:11px;" data-jump="${s.idx}">${escapeHtml(s.subject)} (${s.idx + 1})</button>`
+    ).join("");
+    nav.querySelectorAll("[data-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.currentIndex = Number(btn.dataset.jump);
+        renderQuestion();
+        renderPalette();
+      });
+    });
   }
 
   function renderQuestion() {
