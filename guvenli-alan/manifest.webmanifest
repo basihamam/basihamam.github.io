@@ -1,13 +1,13 @@
 {
-  "name": "GüvenliAlan — Anonim Dayanışma & 81 İl Analiz",
-  "short_name": "GüvenliAlan",
+  "name": "Güvenli Alan — Anonim Dayanışma & 81 İl Harita Analizi",
+  "short_name": "Güvenli Alan",
   "description": "Sıfır IP, EXIF temizlemeli anonim paylaşım alanı ve 81 il Türkiye sorun analizi.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#070b11",
-  "theme_color": "#070b11",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "lang": "tr",
   "icons": [
     {

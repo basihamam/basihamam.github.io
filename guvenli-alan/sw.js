@@ -1,15 +1,24 @@
-/* GüvenliAlan — Lightweight Offline/PWA Service Worker (iOS Safari & Android Chrome) */
-const CACHE_NAME = "guvenlialan-pwa-v3";
+/* Güvenli Alan — Lightweight Offline/PWA Service Worker (iOS Safari & Android Chrome) */
+const CACHE_NAME = "guvenlialan-pwa-v4";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./analiz.html",
-  "./styles.css",
+  "./theme.css",
+  "./theme.js",
+  "./art.js",
   "./app.js",
   "./analiz.js",
+  "./static-backend.js",
   "./turkey-map.js",
+  "./AdwaitaSans-Regular.ttf",
+  "./heart.svg",
+  "./mark.svg",
+  "./guide.svg",
+  "./valley.svg",
   "./manifest.webmanifest",
-  "./icon-192.png"
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {

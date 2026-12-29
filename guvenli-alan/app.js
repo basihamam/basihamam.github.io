@@ -1,1599 +1,1658 @@
-/* GüvenliAlan — Community Sharing, EXIF-Safe Pictures & Discussions Client (iOS Safari / Android Adapted) */
+/* Güvenli Alan — Community Sharing, EXIF-Safe Images & Calm Discussions Client
+   Supports Sade / Lavanta × Siyah OLED / Açık, iOS Safari & Android Chrome PWA */
+(function () {
+  const { icon, roomIcon, avatarForAlias } = window.GAArt;
 
-const POST_TYPE_LABELS = {
-  post: "Paylaşım",
-  forum: "Sohbet Konusu",
-  poll: "Anket",
-  qa: "Soru / Çözüm",
-};
-
-const DEFAULT_REACTIONS = [
-  { key: "strength", label: "Güç Diliyorum", icon: "✦" },
-  { key: "same", label: "Yalnız Değilsin", icon: "◈" },
-  { key: "useful", label: "Faydalı Bilgi", icon: "✓" },
-];
-
-const THEME_ORDER = ["obsidian", "twilight", "oled"];
-const THEME_HEX = { obsidian: "#070b11", twilight: "#0c0f1d", oled: "#000000" };
-const THEME_KEY = "guvenli_alan_theme_v1";
-const SAVED_KEY = "guvenli_alan_saved_posts_v1";
-
-const state = {
-  meta: null,
-  user: null,
-  mode: "feed", // feed | forum | pollqa | ai | friends | settings
-  selectedRoom: "",
-  sort: "recent",
-  mediaFilter: "all", // all | media | saved
-  commentSort: "chrono", // chrono | helpful
-  searchQuery: "",
-  composerType: "post",
-  composerImages: [], // scrubbed data:image/... URIs (max 3)
-  replyImage: "", // scrubbed data:image/... URI (max 1)
-  unblurredPosts: new Set(),
-  savedPostIds: new Set(),
-  activePostId: null,
-  activeThreadData: null,
-  replyToComment: null,
-  threadTimer: null,
-  selectedFriendId: null,
-  lightboxImages: [],
-  lightboxIndex: 0,
-  isCamouflaged: false,
-  originalTitle: document.title,
-};
-
-function loadSavedPosts() {
-  try {
-    const raw = localStorage.getItem(SAVED_KEY);
-    if (raw) state.savedPostIds = new Set(JSON.parse(raw).map(Number));
-  } catch {}
-}
-
-function toggleSavedPost(postId) {
-  const id = Number(postId);
-  if (state.savedPostIds.has(id)) state.savedPostIds.delete(id);
-  else state.savedPostIds.add(id);
-  try {
-    localStorage.setItem(SAVED_KEY, JSON.stringify([...state.savedPostIds]));
-  } catch {}
-  return state.savedPostIds.has(id);
-}
-
-function applyTheme(themeName) {
-  const t = THEME_ORDER.includes(themeName) ? themeName : "obsidian";
-  document.documentElement.setAttribute("data-theme", t);
-  const metaColor = document.getElementById("metaThemeColor");
-  if (metaColor) metaColor.setAttribute("content", THEME_HEX[t] || "#070b11");
-  try { localStorage.setItem(THEME_KEY, t); } catch {}
-  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.setTheme === t);
-  });
-}
-
-function initTheme() {
-  let saved = "obsidian";
-  try { saved = localStorage.getItem(THEME_KEY) || "obsidian"; } catch {}
-  applyTheme(saved);
-}
-
-function cycleTheme() {
-  const cur = document.documentElement.getAttribute("data-theme") || "obsidian";
-  const next = THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length];
-  applyTheme(next);
-}
-
-async function api(url, options = {}) {
-  if (typeof window.guvenliAlanStaticApi === "function") {
-    return window.guvenliAlanStaticApi(url, options);
-  }
-  const res = await fetch(url, {
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Bir hata oluştu.");
-  return data;
-}
-
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text ?? "";
-  return div.innerHTML;
-}
-
-function renderFormattedText(raw) {
-  return escapeHtml(raw)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|\s)_([^_\n]+)_/g, "$1<em>$2</em>");
-}
-
-function catColorFor(needKey) {
-  const found = (state.meta?.problem_catalog || []).find((c) => c.key === needKey);
-  return found ? found.color : "#3ec6ad";
-}
-
-function reactionMetaList() {
-  return state.meta?.reaction_types || DEFAULT_REACTIONS;
-}
-
-function avatarDotHtml(alias) {
-  const palette = ["#3ec6ad", "#6ea8fe", "#a78bfa", "#e9b949", "#f28b82", "#5eead4"];
-  let h = 0;
-  const s = String(alias || "?");
-  for (let i = 0; i < s.length; i += 1) h = (h * 31 + s.charCodeAt(i)) % palette.length;
-  return `<span class="avatar-dot" style="background:${palette[h]};">${escapeHtml(s[0].toUpperCase())}</span>`;
-}
-
-function labelFor(list, key, field = "label") {
-  const found = (list || []).find((x) => x.key === key || x.slug === key);
-  return found ? found[field] : key;
-}
-
-function showFeedback(el, msg, isOk = true) {
-  if (!el) return;
-  el.textContent = msg;
-  el.className = `feedback ${isOk ? "ok" : "err"}`;
-  el.classList.remove("hidden");
-}
-
-/* ================= PRIVACY-SAFE CLIENT-SIDE EXIF/GPS SCRUBBER ================= */
-function scrubAndCompressImageFile(file, maxEdge = 960, quality = 0.80) {
-  return new Promise((resolve, reject) => {
-    if (!file || !String(file.type || "").startsWith("image/")) {
-      reject(new Error("Lütfen geçerli bir görsel dosyası seç."));
-      return;
-    }
-    if (file.size > 18 * 1024 * 1024) {
-      reject(new Error("Görsel dosyası çok büyük (maksimum 18 MB)."));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Görsel okunamadı."));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Görsel biçimi çözümlenemedi."));
-      img.onload = () => {
-        let w = img.naturalWidth || img.width || 640;
-        let h = img.naturalHeight || img.height || 480;
-        if (w > maxEdge || h > maxEdge) {
-          const scale = maxEdge / Math.max(w, h);
-          w = Math.max(1, Math.round(w * scale));
-          h = Math.max(1, Math.round(h * scale));
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#0b1019";
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-
-        // Re-encoding via canvas strips 100% of EXIF GPS, camera model, and timestamp metadata
-        let out = canvas.toDataURL("image/webp", quality);
-        if (!out.startsWith("data:image/webp")) {
-          out = canvas.toDataURL("image/jpeg", quality);
-        }
-        if (out.length > 920_000) {
-          out = canvas.toDataURL("image/jpeg", 0.64);
-        }
-        resolve(out);
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-/* ================= IN-APP ACTION SHEET (iOS Safari PWA safe replacement for prompt()) ================= */
-function askActionPrompt({ title, description, defaultValue = "", confirmLabel = "Gönder", requireInput = true }) {
-  return new Promise((resolve) => {
-    const modal = document.getElementById("actionSheetModal");
-    const form = document.getElementById("actionSheetForm");
-    const inp = document.getElementById("actionSheetInput");
-    document.getElementById("actionSheetTitle").textContent = title;
-    document.getElementById("actionSheetDesc").textContent = description;
-    document.getElementById("confirmActionSheetBtn").textContent = confirmLabel;
-
-    if (requireInput) {
-      inp.classList.remove("hidden");
-      inp.value = defaultValue;
-    } else {
-      inp.classList.add("hidden");
-      inp.value = "";
-    }
-    modal.classList.remove("hidden");
-    if (requireInput) setTimeout(() => inp.focus(), 60);
-
-    const cleanup = (val) => {
-      modal.classList.add("hidden");
-      form.onsubmit = null;
-      resolve(val);
-    };
-    document.getElementById("closeActionSheetBtn").onclick = () => cleanup(null);
-    document.getElementById("cancelActionSheetBtn").onclick = () => cleanup(null);
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      cleanup(requireInput ? inp.value.trim() : true);
-    };
-  });
-}
-
-/* ================= LIGHTBOX VIEWER ================= */
-function openLightbox(images, startIndex = 0) {
-  if (!images || !images.length) return;
-  state.lightboxImages = images;
-  state.lightboxIndex = Math.max(0, Math.min(startIndex, images.length - 1));
-  updateLightboxDom();
-  document.getElementById("lightboxModal").classList.remove("hidden");
-}
-
-function updateLightboxDom() {
-  const imgs = state.lightboxImages;
-  const idx = state.lightboxIndex;
-  document.getElementById("lightboxImg").src = imgs[idx] || "";
-  document.getElementById("lightboxCounter").textContent = `${idx + 1} / ${imgs.length}`;
-  document.getElementById("lightboxPrevBtn").classList.toggle("hidden", imgs.length <= 1);
-  document.getElementById("lightboxNextBtn").classList.toggle("hidden", imgs.length <= 1);
-}
-
-function closeLightbox() {
-  document.getElementById("lightboxModal").classList.add("hidden");
-  document.getElementById("lightboxImg").src = "";
-}
-
-function renderGalleryHtml(post) {
-  const imgs = Array.isArray(post.images) ? post.images.filter(Boolean) : [];
-  if (!imgs.length) return "";
-  const cols = Math.min(3, imgs.length);
-  const isBlurred = Boolean(post.images_sensitive) && !state.unblurredPosts.has(post.id);
-  const overlay = isBlurred
-    ? `<div class="sensitive-overlay">
-         <span class="pill pill-warn">Hassas Görsel</span>
-         <button type="button" class="btn btn-ghost btn-sm unblur-post-btn" data-pid="${post.id}">Görseli Göster</button>
-       </div>`
-    : "";
-
-  return `
-    <div class="post-gallery cols-${cols} ${isBlurred ? "is-blurred" : ""}" data-gallery-pid="${post.id}">
-      ${overlay}
-      ${imgs
-        .map(
-          (src, idx) => `
-          <button type="button" class="gallery-thumb-btn open-lightbox-btn" data-pid="${post.id}" data-idx="${idx}" aria-label="Görsel ${idx + 1}">
-            <img src="${escapeHtml(src)}" alt="Paylaşılan anonim görsel ${idx + 1}" loading="lazy" />
-          </button>`
-        )
-        .join("")}
-    </div>`;
-}
-
-function renderReactionButtonsHtml(p) {
-  const rMap = p.reactions || {};
-  const myList = new Set(p.my_reactions || []);
-  return reactionMetaList()
-    .map((rt) => {
-      const cnt = rMap[rt.key] || 0;
-      const active = myList.has(rt.key);
-      return `
-        <button class="act-btn react-btn ${active ? "voted" : ""}" data-pid="${p.id}" data-rkey="${rt.key}" type="button" title="${escapeHtml(rt.label)}">
-          <span>${rt.icon}</span>
-          <span>${escapeHtml(rt.label)}${cnt > 0 ? ` (${cnt})` : ""}</span>
-        </button>`;
-    })
-    .join("");
-}
-
-function populateRegionPair(regionSelect, provinceSelect, emptyLabel = "Paylaşmak istemiyorum") {
-  regionSelect.innerHTML = `<option value="">${escapeHtml(emptyLabel)}</option>`;
-  state.meta.regions.forEach((r) => {
-    const opt = document.createElement("option");
-    opt.value = r.key;
-    opt.textContent = r.name;
-    regionSelect.appendChild(opt);
-  });
-
-  regionSelect.onchange = () => {
-    const reg = regionSelect.value;
-    provinceSelect.innerHTML = `<option value="">İl (opsiyonel)</option>`;
-    if (!reg) {
-      provinceSelect.disabled = true;
-      return;
-    }
-    (state.meta.provinces_by_region[reg] || []).forEach((p) => {
-      const opt = document.createElement("option");
-      opt.value = p;
-      opt.textContent = p;
-      provinceSelect.appendChild(opt);
-    });
-    provinceSelect.disabled = false;
-  };
-}
-
-function renderMetadataSelectors() {
-  const { rooms, mood_tags, need_tags, regions, consent_text } = state.meta;
-
-  const strip = document.getElementById("roomsStrip");
-  strip.innerHTML = "";
-  const allChip = document.createElement("button");
-  allChip.type = "button";
-  allChip.className = `room-chip ${state.selectedRoom === "" ? "active" : ""}`;
-  allChip.textContent = "Tümü";
-  allChip.onclick = () => selectRoom("");
-  strip.appendChild(allChip);
-
-  rooms.forEach((r) => {
-    const c = document.createElement("button");
-    c.type = "button";
-    c.className = `room-chip ${state.selectedRoom === r.slug ? "active" : ""}`;
-    c.textContent = r.name;
-    c.title = r.short;
-    c.onclick = () => selectRoom(r.slug);
-    strip.appendChild(c);
-  });
-
-  const fillOptions = (sel, items, valKey = "key", lblKey = "label") => {
-    if (!sel) return;
-    sel.innerHTML = "";
-    items.forEach((item) => {
-      const o = document.createElement("option");
-      o.value = item[valKey];
-      o.textContent = item[lblKey];
-      sel.appendChild(o);
-    });
+  const POST_TYPE_LABELS = {
+    post: "Paylaşım",
+    forum: "Forum Konusu",
+    poll: "Anket",
+    qa: "Soru / Çözüm",
   };
 
-  fillOptions(document.getElementById("postRoom"), rooms, "slug", "name");
-  fillOptions(document.getElementById("postMood"), mood_tags);
-  fillOptions(document.getElementById("postNeed"), need_tags);
-  fillOptions(document.getElementById("regMood"), mood_tags);
-  fillOptions(document.getElementById("regNeed"), need_tags);
-  fillOptions(document.getElementById("roomTopicSelect"), need_tags);
+  const DEFAULT_REACTIONS = [
+    { key: "strength", label: "Güç Diliyorum", icon: "✦" },
+    { key: "same", label: "Yalnız Değilsin", icon: "◈" },
+    { key: "useful", label: "Faydalı Bilgi", icon: "✓" },
+  ];
 
-  populateRegionPair(document.getElementById("postRegion"), document.getElementById("postProvince"), "Paylaşmak istemiyorum");
-  populateRegionPair(document.getElementById("regRegion"), document.getElementById("regProvince"), "Paylaşmak istemiyorum");
+  const SAVED_KEY = "guvenli_alan_saved_posts_v1";
 
-  const aiReg = document.getElementById("aiRegionSelect");
-  aiReg.innerHTML = `<option value="">Bölge seçme</option>`;
-  regions.forEach((r) => {
-    const o = document.createElement("option");
-    o.value = r.key;
-    o.textContent = r.name;
-    aiReg.appendChild(o);
-  });
-
-  document.getElementById("consentScrollBox").textContent = consent_text;
-}
-
-function renderAuthState() {
-  const btn = document.getElementById("authStatusBtn");
-  const moodBox = document.getElementById("moodPanelContent");
-
-  if (!state.user) {
-    btn.textContent = "Giriş";
-    btn.onclick = openAuthModal;
-    moodBox.innerHTML = `
-      <p class="muted small">Anonim takma adla giriş yaparak modunu, fotoğraf paylaşımlarını ve özel sohbetlerini yönetebilirsin.</p>
-      <button class="btn btn-primary btn-sm" type="button" onclick="openAuthModal()">Anonim Giriş / Katıl</button>
-    `;
-    return;
-  }
-
-  btn.textContent = `u/${state.user.alias}`;
-  btn.title = "Çıkış yapmak için dokun";
-  btn.onclick = async () => {
-    const ok = await askActionPrompt({
-      title: `u/${state.user.alias} Oturumu`,
-      description: "Anonim oturumundan çıkış yapmak istiyor musun?",
-      confirmLabel: "Çıkış Yap",
-      requireInput: false,
-    });
-    if (!ok) return;
-    await api("/api/auth/logout", { method: "POST" });
-    state.user = null;
-    state.selectedFriendId = null;
-    renderAuthState();
-    await Promise.all([loadPosts(), loadFriends(), loadAiHistory()]);
+  const state = {
+    meta: null,
+    user: null,
+    mode: "feed", // feed | forum | pollqa | ai | friends | settings
+    selectedRoom: "",
+    sort: "active",
+    mediaFilter: "all", // all | media | saved
+    commentSort: "chrono",
+    searchQuery: "",
+    composerType: "post",
+    composerImages: [],
+    replyImage: "",
+    unblurredPosts: new Set(),
+    savedPostIds: new Set(),
+    activePostId: null,
+    activeThreadData: null,
+    replyToComment: null,
+    threadTimer: null,
+    selectedFriendId: null,
+    lightboxImages: [],
+    lightboxIndex: 0,
+    guestAiMessages: [],
+    isCamouflaged: false,
+    originalTitle: document.title,
+    postsCache: [],
   };
 
-  moodBox.innerHTML = `
-    <form id="moodUpdateForm" class="stack-sm">
-      <div class="split-2">
-        <label>Modum
-          <select id="myMoodSel">
-            ${state.meta.mood_tags
-              .map((m) => `<option value="${m.key}" ${m.key === state.user.mood_tag ? "selected" : ""}>${escapeHtml(m.label)}</option>`)
-              .join("")}
-          </select>
-        </label>
-        <label>Odak Konum
-          <select id="myNeedSel">
-            ${state.meta.need_tags
-              .map((n) => `<option value="${n.key}" ${n.key === state.user.need_tag ? "selected" : ""}>${escapeHtml(n.label)}</option>`)
-              .join("")}
-          </select>
-        </label>
-      </div>
-      <button type="submit" class="btn btn-ghost btn-sm" style="align-self:flex-start;">Güncelle</button>
-    </form>
-  `;
-  document.getElementById("moodUpdateForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await api("/api/me/mood", {
-      method: "PATCH",
-      body: JSON.stringify({
-        mood_tag: document.getElementById("myMoodSel").value,
-        need_tag: document.getElementById("myNeedSel").value,
-      }),
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function toast(msg) {
+    const el = $("#toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.add("hidden"), 2800);
+  }
+
+  function escapeHtml(text) {
+    const d = document.createElement("div");
+    d.textContent = text ?? "";
+    return d.innerHTML;
+  }
+
+  function renderFormattedText(raw) {
+    return escapeHtml(raw)
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|\s)_([^_\n]+)_/g, "$1<em>$2</em>");
+  }
+
+  function timeAgo(iso) {
+    const ts = Date.parse(iso || "");
+    if (!ts) return "";
+    const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diff < 60) return "şimdi";
+    if (diff < 3600) return `${Math.floor(diff / 60)} dk`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} sa`;
+    const days = Math.floor(diff / 86400);
+    if (days < 30) return `${days} g`;
+    return new Date(ts).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+  }
+
+  function loadSavedPosts() {
+    try {
+      const raw = localStorage.getItem(SAVED_KEY);
+      if (raw) state.savedPostIds = new Set(JSON.parse(raw).map(Number));
+    } catch {}
+  }
+
+  function toggleSavedPost(postId) {
+    const id = Number(postId);
+    if (state.savedPostIds.has(id)) state.savedPostIds.delete(id);
+    else state.savedPostIds.add(id);
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify([...state.savedPostIds]));
+    } catch {}
+    return state.savedPostIds.has(id);
+  }
+
+  async function api(url, options = {}) {
+    if (typeof window.guvenliAlanStaticApi === "function") {
+      return window.guvenliAlanStaticApi(url, options);
+    }
+    const res = await fetch(url, {
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
     });
-    state.user = res.user;
-    await Promise.all([loadPosts(), loadFriends()]);
-  };
-}
-
-function stopThreadPolling() {
-  if (state.threadTimer) {
-    clearInterval(state.threadTimer);
-    state.threadTimer = null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Bir hata oluştu.");
+    return data;
   }
-}
 
-function switchMode(mode) {
-  state.mode = mode;
-  stopThreadPolling();
-  document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
-  document.querySelectorAll("[data-mob-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mobMode === mode));
-  document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-
-  if (mode === "feed" || mode === "forum" || mode === "pollqa") {
-    document.getElementById("panel-stream").classList.add("active");
-    closeThreadView(false);
-    loadPosts();
-  } else {
-    const panel = document.getElementById(`panel-${mode}`);
-    if (panel) panel.classList.add("active");
-    if (mode === "ai") loadAiHistory();
-    if (mode === "friends") loadFriends();
+  function catColorFor(needKey) {
+    const found = (state.meta?.problem_catalog || []).find((c) => c.key === needKey);
+    return found ? found.color : "var(--accent)";
   }
-}
 
-function selectRoom(slug) {
-  state.selectedRoom = slug;
-  document.querySelectorAll(".room-chip").forEach((el, idx) => {
-    const isAll = idx === 0 && slug === "";
-    const r = idx > 0 ? state.meta.rooms[idx - 1] : null;
-    el.classList.toggle("active", isAll || (r && r.slug === slug));
-  });
-  if (slug) document.getElementById("postRoom").value = slug;
-  closeThreadView(false);
-  loadPosts();
-}
+  function labelFor(list, key, field = "label") {
+    const found = (list || []).find((x) => x.key === key || x.slug === key);
+    return found ? found[field] : key;
+  }
 
-function bindPostInteractionHandlers(container, postsById) {
-  container.querySelectorAll(".unblur-post-btn").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const pid = Number(btn.dataset.pid);
-      state.unblurredPosts.add(pid);
-      const gal = container.querySelector(`[data-gallery-pid="${pid}"]`);
-      if (gal) {
-        gal.classList.remove("is-blurred");
-        const ov = gal.querySelector(".sensitive-overlay");
-        if (ov) ov.remove();
-      }
-    };
-  });
+  function showFeedback(el, msg, isOk = true) {
+    if (!el) return;
+    el.textContent = msg;
+    el.className = `feedback ${isOk ? "ok" : "err"}`;
+    el.classList.remove("hidden");
+  }
 
-  container.querySelectorAll(".open-lightbox-btn").forEach((btn) => {
-    btn.onclick = () => {
-      const pid = Number(btn.dataset.pid);
-      const p = postsById.get(pid);
-      if (!p) return;
-      if (p.images_sensitive && !state.unblurredPosts.has(pid)) {
-        state.unblurredPosts.add(pid);
-        loadPosts();
+  function sizeTextarea(field) {
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight, 170)}px`;
+  }
+
+  /* ================= PRIVACY-SAFE CLIENT-SIDE EXIF/GPS SCRUBBER ================= */
+  function scrubAndCompressImageFile(file, maxEdge = 960, quality = 0.80) {
+    return new Promise((resolve, reject) => {
+      if (!file || !String(file.type || "").startsWith("image/")) {
+        reject(new Error("Lütfen geçerli bir görsel dosyası seç."));
         return;
       }
-      openLightbox(p.images || [], Number(btn.dataset.idx || 0));
-    };
-  });
-
-  container.querySelectorAll(".react-btn").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!state.user) return openAuthModal();
-      const pid = Number(btn.dataset.pid);
-      const rkey = btn.dataset.rkey;
-      const res = await api(`/api/posts/${pid}/react`, {
-        method: "POST",
-        body: JSON.stringify({ reaction: rkey }),
-      });
-      const p = postsById.get(pid);
-      if (p) {
-        p.reactions = res.reactions;
-        p.my_reactions = res.my_reactions;
+      if (file.size > 18 * 1024 * 1024) {
+        reject(new Error("Görsel çok büyük (en fazla 18 MB)."));
+        return;
       }
-      if (state.activePostId === pid) await refreshThreadView(false);
-      else await loadPosts();
-    };
-  });
-
-  container.querySelectorAll(".save-post-btn").forEach((btn) => {
-    btn.onclick = () => {
-      const pid = Number(btn.dataset.id);
-      const saved = toggleSavedPost(pid);
-      btn.classList.toggle("voted", saved);
-      btn.textContent = saved ? "★ Kaydedildi" : "☆ Kaydet";
-      if (state.mediaFilter === "saved" && !saved) loadPosts();
-    };
-  });
-}
-
-async function loadPosts() {
-  const params = new URLSearchParams();
-  if (state.selectedRoom) params.set("room", state.selectedRoom);
-  params.set("sort", state.sort);
-  if (state.searchQuery) params.set("q", state.searchQuery);
-  if (state.mode === "forum") params.set("type", "forum");
-  if (state.mediaFilter === "media") params.set("has_media", "1");
-
-  const data = await api(`/api/posts?${params.toString()}`);
-  let posts = data.posts || [];
-  if (state.mode === "pollqa") {
-    posts = posts.filter((p) => p.post_type === "poll" || p.post_type === "qa");
-  }
-  if (state.mediaFilter === "saved") {
-    posts = posts.filter((p) => state.savedPostIds.has(p.id));
-  }
-
-  const postsById = new Map(posts.map((p) => [p.id, p]));
-  const feed = document.getElementById("postsFeed");
-  if (!posts.length) {
-    feed.innerHTML = `<div class="card-elevated muted" style="text-align:center;padding:26px 16px;">Bu filtrede henüz paylaşım yok. İlk konuyu veya görseli sen paylaşabilirsin.</div>`;
-    return;
-  }
-
-  feed.innerHTML = posts
-    .map((p) => {
-      const roomLabel = p.room_name || labelFor(state.meta.rooms, p.room_slug, "name");
-      const typeLabel = POST_TYPE_LABELS[p.post_type] || "Paylaşım";
-      const isMe = state.user && state.user.id === p.author_id;
-      const color = catColorFor(p.need_tag);
-      const isSaved = state.savedPostIds.has(p.id);
-      const imgCount = Array.isArray(p.images) ? p.images.length : 0;
-      const pollPreview =
-        p.post_type === "poll" && p.poll_options?.length
-          ? `<div class="muted small" style="margin-bottom:8px;">📊 Anket · <span class="num">${p.poll_total_votes}</span> oy (${p.poll_options.length} seçenek)</div>`
-          : "";
-
-      return `
-        <article class="post-row" data-post-id="${p.id}">
-          <div class="post-meta-line">
-            ${avatarDotHtml(p.author_alias)}
-            <span class="type-label" style="color:${color};"><span class="cat-dot" style="background:${color};"></span>${escapeHtml(typeLabel)}</span>
-            <span>·</span>
-            <span>${escapeHtml(roomLabel)}</span>
-            <span>·</span>
-            <span>u/${escapeHtml(p.author_alias)}</span>
-            ${imgCount > 0 ? `<span class="pill tiny">📷 ${imgCount}</span>` : ""}
-            ${p.crisis_flag ? `<span class="pill pill-warn">Hassas</span>` : ""}
-          </div>
-          <button class="post-title-btn open-thread-btn" data-id="${p.id}" type="button">${escapeHtml(p.title)}</button>
-          <div class="post-excerpt">${escapeHtml(p.content)}</div>
-          ${renderGalleryHtml(p)}
-          ${pollPreview}
-          <div class="post-actions">
-            <button class="act-btn ${p.i_supported ? "voted" : ""} support-btn" data-id="${p.id}" type="button">
-              ▲ Yanındayım (${p.support_count})
-            </button>
-            <button class="act-btn open-thread-btn" data-id="${p.id}" type="button">
-              💬 ${p.post_type === "forum" ? "Tartışmaya Katıl" : "Tartışma"} (${p.comment_count})
-            </button>
-            ${renderReactionButtonsHtml(p)}
-            <button class="act-btn subtle save-post-btn ${isSaved ? "voted" : ""}" data-id="${p.id}" type="button">
-              ${isSaved ? "★ Kaydedildi" : "☆ Kaydet"}
-            </button>
-            ${
-              !isMe
-                ? `<button class="act-btn subtle friend-req-btn" data-uid="${p.author_id}" data-alias="${escapeHtml(p.author_alias)}" type="button">+ Arkadaş</button>`
-                : ""
-            }
-          </div>
-        </article>`;
-    })
-    .join("");
-
-  feed.querySelectorAll(".open-thread-btn").forEach((btn) => {
-    btn.onclick = () => openThreadView(Number(btn.dataset.id));
-  });
-
-  feed.querySelectorAll(".support-btn").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!state.user) return openAuthModal();
-      const res = await api(`/api/posts/${btn.dataset.id}/support`, { method: "POST" });
-      btn.textContent = `▲ Yanındayım (${res.support_count})`;
-      btn.classList.toggle("voted", res.i_supported);
-    };
-  });
-
-  feed.querySelectorAll(".friend-req-btn").forEach((btn) => {
-    btn.onclick = () => promptFriendRequest(Number(btn.dataset.uid), btn.dataset.alias);
-  });
-
-  bindPostInteractionHandlers(feed, postsById);
-}
-
-async function promptFriendRequest(targetId, alias) {
-  if (!state.user) return openAuthModal();
-  const note = await askActionPrompt({
-    title: `u/${alias} İçin Arkadaşlık İsteği`,
-    description: "Karşılıklı onaylandığında özel sohbet (DM) açılır. Gerçek adını veya telefonunu yazma:",
-    defaultValue: "Paylaşımın çok iyi geldi, istersen konuşabiliriz.",
-    confirmLabel: "İstek Gönder",
-  });
-  if (note === null) return;
-  try {
-    const res = await api("/api/friends/request", {
-      method: "POST",
-      body: JSON.stringify({ target_id: targetId, intro_note: note }),
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Görsel okunamadı."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Görsel biçimi çözümlenemedi."));
+        img.onload = () => {
+          let w = img.naturalWidth || img.width || 640;
+          let h = img.naturalHeight || img.height || 480;
+          if (w > maxEdge || h > maxEdge) {
+            const scale = maxEdge / Math.max(w, h);
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = window.GATheme.getMode() === "dark" ? "#0b0a0f" : "#ffffff";
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          let out = canvas.toDataURL("image/webp", quality);
+          if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/jpeg", quality);
+          if (out.length > 920_000) out = canvas.toDataURL("image/jpeg", 0.64);
+          resolve(out);
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
     });
-    openInfoModal("Arkadaşlık İsteği", `<p class="small">${escapeHtml(res.message)}</p>`);
-    await loadFriends();
-  } catch (err) {
-    openInfoModal("Uyarı", `<p class="small">${escapeHtml(err.message)}</p>`);
   }
-}
 
-// ================= FOCUSED TOPIC / FORUM THREAD VIEW =================
-function closeThreadView(reload = true) {
-  stopThreadPolling();
-  state.activePostId = null;
-  state.activeThreadData = null;
-  state.replyToComment = null;
-  clearReplyImage();
-  document.getElementById("threadView").classList.add("hidden");
-  document.getElementById("streamListView").classList.remove("hidden");
-  if (reload) loadPosts();
-}
+  /* ================= HYDRATE ICONS ================= */
+  function hydrateStaticIcons() {
+    $("#hdrMapIcon").innerHTML = icon("map", 15);
+    $("#toggleSearchBtn").innerHTML = icon("search", 19);
+    $("#panicBtn").innerHTML = icon("hide", 19);
+    $("#sideAllBtn").innerHTML = `${icon("home", 18)}<span class="side-label">Tüm konular</span>`;
+    $("#sideMediaBtn").innerHTML = `${icon("image", 18)}<span class="side-label">Görselli</span>`;
+    $("#sideSavedBtn").innerHTML = `${icon("save", 18)}<span class="side-label">Kaydedilenler</span>`;
+    $("#sideNewRoomBtn").innerHTML = icon("plus", 16);
+    $("#sideMapLink").innerHTML = `${icon("map", 18)}<span class="side-label">81 İl Harita &amp; Katalog</span>`;
+    $("#sideLegalBtn").innerHTML = `${icon("scale", 18)}<span class="side-label">6284 &amp; Haklar</span>`;
+    $("#sideEmergencyBtn").innerHTML = `${icon("phone", 18)}<span class="side-label">Acil hatlar</span>`;
+    $("#sideHideBtn").innerHTML = `${icon("hide", 18)}<span class="side-label">Hızlı gizle</span>`;
+    $("#browseChevronIcon").innerHTML = icon("down", 17);
+    $("#sortChevronIcon").innerHTML = icon("down", 14);
+    $("#searchIconInline").innerHTML = icon("search", 17);
+    $("#clearSearchBtn").innerHTML = icon("close", 17);
+    $("#replyAttachIcon").innerHTML = icon("image", 18);
+    $("#rightAiQuickBtn").innerHTML = `${icon("ai", 18)}<span>AI ile konuş</span>`;
+    $("#aiOptionsBtn").innerHTML = icon("more", 20);
+    $("#aiSendBtn").innerHTML = icon("send", 20);
+    $("#dmSendBtn").innerHTML = icon("send", 20);
 
-async function openThreadView(postId) {
-  state.activePostId = postId;
-  state.replyToComment = null;
-  clearReplyImage();
-  document.getElementById("replyingToBanner").classList.add("hidden");
-  document.getElementById("streamListView").classList.add("hidden");
-  document.getElementById("threadView").classList.remove("hidden");
-  window.scrollTo({ top: 0, behavior: "smooth" });
-  await refreshThreadView();
+    $("#mobTabFeed").innerHTML = `${icon("home", 20)}<span>Akış</span>`;
+    $("#mobTabForum").innerHTML = `${icon("forum", 20)}<span>Forum</span>`;
+    $("#mobComposeBtn").innerHTML = `<span class="mob-fab-circle">${icon("plus", 20)}</span>`;
+    $("#mobTabAi").innerHTML = `${icon("ai", 20)}<span>AI</span>`;
+    $("#mobTabFriendsInner").innerHTML = `<span style="display:flex;flex-direction:column;align-items:center;gap:3px;">${icon("chat", 20)}<span>DM</span></span>`;
+  }
 
-  stopThreadPolling();
-  state.threadTimer = setInterval(() => {
-    if (state.activePostId && !document.getElementById("threadView").classList.contains("hidden")) {
-      refreshThreadView(true).catch(() => {});
+  /* ================= IN-APP PROMPT SHEET ================= */
+  function askActionPrompt({ title, description, defaultValue = "", confirmLabel = "Gönder", requireInput = true }) {
+    return new Promise((resolve) => {
+      const modal = $("#actionSheetModal");
+      const form = $("#actionSheetForm");
+      const inp = $("#actionSheetInput");
+      $("#actionSheetTitle").textContent = title;
+      $("#actionSheetDesc").textContent = description;
+      $("#confirmActionSheetBtn").textContent = confirmLabel;
+      if (requireInput) {
+        inp.classList.remove("hidden");
+        inp.value = defaultValue;
+        inp.required = true;
+      } else {
+        inp.classList.add("hidden");
+        inp.required = false;
+      }
+      modal.classList.remove("hidden");
+      if (requireInput) setTimeout(() => inp.focus(), 60);
+
+      const finish = (val) => {
+        modal.classList.add("hidden");
+        form.onsubmit = null;
+        $("#cancelActionSheetBtn").onclick = null;
+        $("#closeActionSheetBtn").onclick = null;
+        resolve(val);
+      };
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        finish(requireInput ? inp.value.trim() : true);
+      };
+      $("#cancelActionSheetBtn").onclick = () => finish(null);
+      $("#closeActionSheetBtn").onclick = () => finish(null);
+    });
+  }
+
+  /* ================= LIGHTBOX (touch swipe + keyboard) ================= */
+  function openLightbox(images, startIndex = 0) {
+    if (!images || !images.length) return;
+    state.lightboxImages = images;
+    state.lightboxIndex = Math.max(0, Math.min(images.length - 1, startIndex));
+    updateLightboxDom();
+    $("#lightboxModal").classList.remove("hidden");
+  }
+  function updateLightboxDom() {
+    const imgs = state.lightboxImages;
+    $("#lightboxImg").src = imgs[state.lightboxIndex] || "";
+    $("#lightboxCounter").textContent = `${state.lightboxIndex + 1} / ${imgs.length}`;
+    $("#lightboxPrevBtn").classList.toggle("hidden", imgs.length <= 1);
+    $("#lightboxNextBtn").classList.toggle("hidden", imgs.length <= 1);
+  }
+  function closeLightbox() {
+    $("#lightboxModal").classList.add("hidden");
+    $("#lightboxImg").src = "";
+  }
+
+  /* ================= REGION PAIR HELPER ================= */
+  function populateRegionPair(regionSelect, provinceSelect, emptyLabel = "Paylaşmak istemiyorum") {
+    if (!regionSelect || !state.meta) return;
+    regionSelect.innerHTML = `<option value="">${emptyLabel}</option>` +
+      state.meta.regions.map((r) => `<option value="${r.key}">${escapeHtml(r.name)}</option>`).join("");
+    if (!provinceSelect) return;
+    const syncProvs = () => {
+      const rKey = regionSelect.value;
+      const provs = (state.meta.provinces_by_region && state.meta.provinces_by_region[rKey]) || [];
+      if (!provs.length) {
+        provinceSelect.innerHTML = `<option value="">İl (opsiyonel)</option>`;
+        provinceSelect.disabled = true;
+        return;
+      }
+      provinceSelect.disabled = false;
+      provinceSelect.innerHTML = `<option value="">İl (opsiyonel)</option>` +
+        provs.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+    };
+    regionSelect.onchange = syncProvs;
+    syncProvs();
+  }
+
+  function renderMetadataSelectors() {
+    const m = state.meta;
+    if (!m) return;
+
+    const roomOpts = m.rooms.map((r) => `<option value="${r.slug}">${escapeHtml(r.title)}</option>`).join("");
+    $("#postRoom").innerHTML = roomOpts;
+
+    const moodList = m.mood_tags || [];
+    const moodOpts = moodList.map((x) => `<option value="${x.key}">${escapeHtml(x.label)}</option>`).join("");
+    $("#postMood").innerHTML = moodOpts;
+    $("#regMood").innerHTML = moodOpts;
+
+    const needList = m.need_tags || [];
+    const needOpts = needList.map((x) => `<option value="${x.key}">${escapeHtml(x.label)}</option>`).join("");
+    $("#postNeed").innerHTML = needOpts;
+    $("#regNeed").innerHTML = needOpts;
+    $("#roomTopicSelect").innerHTML = needOpts;
+
+    populateRegionPair($("#postRegion"), $("#postProvince"));
+    populateRegionPair($("#regRegion"), $("#regProvince"));
+    populateRegionPair($("#aiRegionSelect"), null, "Seçme");
+
+    const consentLines = Array.isArray(m.consent_text)
+      ? m.consent_text
+      : String(m.consent_text || "").split("\n").map((s) => s.trim()).filter(Boolean);
+    $("#consentScrollBox").innerHTML = consentLines
+      .map((line) => `<p style="margin-bottom:6px;">${escapeHtml(line)}</p>`)
+      .join("");
+
+    renderSidebarAndChips();
+  }
+
+  function renderSidebarAndChips() {
+    const m = state.meta;
+    if (!m) return;
+
+    // Desktop side filter active states
+    $$("[data-side-filter]").forEach((btn) => {
+      const isActive = !state.selectedRoom && state.mediaFilter === btn.dataset.sideFilter;
+      btn.classList.toggle("active", isActive);
+    });
+
+    $("#desktopRoomsList").innerHTML = m.rooms
+      .map((r) => `
+        <button class="side-item${state.selectedRoom === r.slug ? " active" : ""}" data-room-slug="${r.slug}" type="button">
+          ${roomIcon(r.slug, 17)}
+          <span class="side-label">${escapeHtml(r.title)}</span>
+        </button>`)
+      .join("");
+
+    $("#desktopRoomsList").querySelectorAll("[data-room-slug]").forEach((btn) => {
+      btn.onclick = () => selectRoom(btn.dataset.roomSlug);
+    });
+
+    // Mobile clean chip rail
+    const rail = $("#mobileChipsRail");
+    const chips = [
+      `<button class="chip${!state.selectedRoom && state.mediaFilter === "all" ? " active" : ""}" data-mchip="all" type="button">Tümü</button>`,
+      `<button class="chip${state.mediaFilter === "media" ? " active" : ""}" data-mchip="media" type="button">${icon("image", 14)} Görselli</button>`,
+      `<button class="chip${state.mediaFilter === "saved" ? " active" : ""}" data-mchip="saved" type="button">${icon("save", 14)} Kayıtlı</button>`,
+      ...m.rooms.map((r) => `<button class="chip${state.selectedRoom === r.slug ? " active" : ""}" data-mroom="${r.slug}" type="button">${escapeHtml(r.title)}</button>`),
+      `<button class="chip" id="mobNewRoomChip" type="button">${icon("plus", 14)} Oda</button>`,
+    ];
+    rail.innerHTML = chips.join("");
+    rail.querySelectorAll("[data-mchip]").forEach((b) => {
+      b.onclick = () => {
+        state.mediaFilter = b.dataset.mchip;
+        if (b.dataset.mchip === "all") state.selectedRoom = "";
+        renderSidebarAndChips();
+        loadPosts();
+      };
+    });
+    rail.querySelectorAll("[data-mroom]").forEach((b) => {
+      b.onclick = () => selectRoom(b.dataset.mroom);
+    });
+    const nr = $("#mobNewRoomChip");
+    if (nr) nr.onclick = openNewRoomModal;
+
+    // Update stream toolbar title
+    const rObj = state.selectedRoom ? m.rooms.find((r) => r.slug === state.selectedRoom) : null;
+    let title = "Tüm konular";
+    if (rObj) title = rObj.title;
+    else if (state.mode === "forum") title = "Forum konuları";
+    else if (state.mode === "pollqa") title = "Anket & Soru";
+    else if (state.mediaFilter === "media") title = "Görselli konular";
+    else if (state.mediaFilter === "saved") title = "Kaydedilenler";
+    $("#streamTitleText").textContent = title;
+
+    const introBar = $("#roomIntroBar");
+    if (rObj) {
+      introBar.innerHTML = `<span>${escapeHtml(rObj.short || rObj.description || "")}</span><button class="text-link" type="button" id="clearRoomIntroBtn">Tüm odalara dön</button>`;
+      introBar.classList.remove("hidden");
+      $("#clearRoomIntroBtn").onclick = () => selectRoom("");
+    } else {
+      introBar.classList.add("hidden");
     }
-  }, 5000);
-}
+  }
 
-async function refreshThreadView(commentsOnly = false) {
-  if (!state.activePostId) return;
-  const data = await api(`/api/posts/${state.activePostId}`);
-  state.activeThreadData = data;
-  const p = data.post;
-  const comments = data.comments || [];
-  const postsById = new Map([[p.id, p]]);
+  function renderAuthState() {
+    const authBtn = $("#authStatusBtn");
+    const matchOpt = $("#sortMatchOpt");
+    if (state.user) {
+      authBtn.className = "avatar-btn";
+      authBtn.innerHTML = avatarForAlias(state.user.alias, 32);
+      authBtn.title = `u/${state.user.alias} — Ayarlar`;
+      if (matchOpt) matchOpt.disabled = false;
+      $("#aiGuestNotice").textContent = `u/${state.user.alias} olarak sohbet geçmişin cihazında saklanır.`;
+    } else {
+      authBtn.className = "login-link";
+      authBtn.textContent = "Giriş";
+      authBtn.title = "Anonim giriş veya yeni takma ad";
+      if (matchOpt) matchOpt.disabled = true;
+      if (state.sort === "match") state.sort = "active";
+      $("#aiGuestNotice").textContent = "Giriş yapmadan deneme modundasın; sohbetin hesabına kaydedilmez.";
+    }
+    renderMoodPanel();
+  }
 
-  if (!commentsOnly) {
-    const typeLabel = POST_TYPE_LABELS[p.post_type] || "Paylaşım";
-    const roomLabel = p.room_name || labelFor(state.meta.rooms, p.room_slug, "name");
+  function renderMoodPanel() {
+    const mount = $("#moodPanelContent");
+    if (!mount || !state.meta) return;
+    if (!state.user) {
+      mount.innerHTML = `
+        <p class="small muted">Anonim takma adınla giriş yaparak paylaşım açabilir, görsel yükleyebilir, arkadaşlık isteği gönderebilir ve özel sohbet başlatabilirsin.</p>
+        <div><button id="settingsLoginBtn" class="btn btn-primary solid-cta btn-sm" type="button">Giriş yap / Takma ad al</button></div>`;
+      $("#settingsLoginBtn").onclick = openAuthModal;
+      return;
+    }
+    mount.innerHTML = `
+      <div class="between" style="flex-wrap:wrap;gap:10px;">
+        <div class="row-gap">
+          ${avatarForAlias(state.user.alias, 44)}
+          <div>
+            <strong>u/${escapeHtml(state.user.alias)}</strong>
+            <div class="tiny muted">${escapeHtml(labelFor(state.meta.mood_tags, state.user.mood_tag))} · ${escapeHtml(labelFor(state.meta.need_tags, state.user.need_tag))}</div>
+          </div>
+        </div>
+        <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button">Çıkış yap</button>
+      </div>
+      <form id="moodForm" class="stack-sm" style="margin-top:8px;">
+        <div class="split-2">
+          <label class="field-label">Şu anki modun
+            <select id="editMoodSel">${(state.meta.mood_tags || []).map((x) => `<option value="${x.key}"${x.key === state.user.mood_tag ? " selected" : ""}>${escapeHtml(x.label)}</option>`).join("")}</select>
+          </label>
+          <label class="field-label">Odak konun
+            <select id="editNeedSel">${(state.meta.need_tags || []).map((x) => `<option value="${x.key}"${x.key === state.user.need_tag ? " selected" : ""}>${escapeHtml(x.label)}</option>`).join("")}</select>
+          </label>
+        </div>
+        <label class="field-label">Kısa not (isteğe bağlı)
+          <input id="editBioInput" type="text" maxlength="160" value="${escapeHtml(state.user.bio_note || "")}" placeholder="Seni kısaca anlatan güvenli bir not…" />
+        </label>
+        <div><button type="submit" class="btn btn-primary solid-cta btn-sm">Kaydet</button></div>
+      </form>`;
+    $("#logoutBtn").onclick = async () => {
+      await api("/api/auth/logout", { method: "POST" });
+      state.user = null;
+      renderAuthState();
+      toast("Çıkış yapıldı.");
+      await loadPosts();
+    };
+    $("#moodForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/me/mood", {
+          method: "PATCH",
+          body: JSON.stringify({
+            mood_tag: $("#editMoodSel").value,
+            need_tag: $("#editNeedSel").value,
+            bio_note: $("#editBioInput").value,
+          }),
+        });
+        state.user = res.user;
+        renderAuthState();
+        toast("Profil modun güncellendi.");
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  }
+
+  /* ================= MODE & NAVIGATION ================= */
+  function stopThreadPolling() {
+    if (state.threadTimer) {
+      clearInterval(state.threadTimer);
+      state.threadTimer = null;
+    }
+  }
+
+  function switchMode(mode) {
+    state.mode = mode;
+    stopThreadPolling();
+
+    $$(".nav-tab[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    $$("[data-mob-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mobMode === mode));
+
+    const panelId = ["feed", "forum", "pollqa"].includes(mode) ? "panel-stream" : `panel-${mode}`;
+    $$(".panel").forEach((p) => p.classList.toggle("active", p.id === panelId));
+
+    if (["feed", "forum", "pollqa"].includes(mode)) {
+      $("#streamListView").classList.remove("hidden");
+      $("#threadView").classList.add("hidden");
+      state.activePostId = null;
+      renderSidebarAndChips();
+      loadPosts();
+    } else if (mode === "ai") {
+      loadAiHistory();
+    } else if (mode === "friends") {
+      loadFriends();
+    } else if (mode === "settings") {
+      const mount = $("#settingsThemeMount");
+      if (mount) {
+        mount.innerHTML = window.GATheme.renderPickerHtml();
+        window.GATheme.bindPickerButtons(mount, () => {
+          mount.innerHTML = window.GATheme.renderPickerHtml();
+          window.GATheme.bindPickerButtons(mount);
+        });
+      }
+    }
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function selectRoom(slug) {
+    state.selectedRoom = slug;
+    if (!["feed", "forum", "pollqa"].includes(state.mode)) switchMode("feed");
+    else {
+      $("#streamListView").classList.remove("hidden");
+      $("#threadView").classList.add("hidden");
+      state.activePostId = null;
+      renderSidebarAndChips();
+      loadPosts();
+    }
+  }
+
+  /* ================= GALLERY, POLLS, FEED ================= */
+  function renderGalleryHtml(p) {
+    const imgs = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+    if (!imgs.length) return "";
+    const blurred = Boolean(p.images_sensitive) && !state.unblurredPosts.has(p.id);
+    const countClass = `count-${Math.min(3, imgs.length)}`;
+    return `
+      <div class="post-gallery ${countClass}${blurred ? " is-blurred" : ""}" data-gallery-pid="${p.id}">
+        ${blurred ? `
+          <div class="sensitive-overlay">
+            <strong class="small">Hassas görsel içeriği</strong>
+            <button type="button" class="btn btn-primary solid-cta btn-sm unblur-post-btn" data-pid="${p.id}">Görseli göster</button>
+          </div>` : ""}
+        ${imgs.slice(0, 3).map((src, idx) => `
+          <button type="button" class="gal-item open-lightbox-btn" data-pid="${p.id}" data-idx="${idx}" aria-label="Görseli büyüt (${idx + 1}/${imgs.length})">
+            <img src="${src}" alt="Anonim paylaşılan görsel ${idx + 1}" />
+          </button>`).join("")}
+      </div>`;
+  }
+
+  function renderReactionStrip(p) {
+    const list = state.meta?.reaction_types || DEFAULT_REACTIONS;
+    const counts = p.reactions || {};
+    const mine = new Set(p.my_reactions || []);
+    return `
+      <div class="reaction-strip">
+        ${list.map((r) => {
+          const c = counts[r.key] || 0;
+          const active = mine.has(r.key);
+          return `<button type="button" class="rx-pill${active ? " active" : ""} react-btn" data-pid="${p.id}" data-rkey="${r.key}">${r.icon} ${escapeHtml(r.label)}${c > 0 ? ` <span class="num">${c}</span>` : ""}</button>`;
+        }).join("")}
+      </div>`;
+  }
+
+  function renderPollBlock(p, interactive = false) {
+    if (p.post_type !== "poll" || !p.poll_options?.length) return "";
+    const total = Math.max(0, Number(p.poll_total_votes || 0));
+    if (!interactive) {
+      return `<div class="tiny muted" style="margin:6px 0 4px;">${icon("poll", 14)} Anket · <span class="num">${total}</span> oy (${p.poll_options.length} seçenek)</div>`;
+    }
+    return `
+      <div class="poll-list" data-poll-pid="${p.id}">
+        ${p.poll_options.map((opt) => {
+          const pct = total > 0 ? Math.round((opt.vote_count / total) * 100) : 0;
+          const chosen = Number(p.user_vote_option_id) === Number(opt.id);
+          return `
+            <button type="button" class="poll-opt${chosen ? " chosen" : ""} vote-opt-btn" data-pid="${p.id}" data-oid="${opt.id}">
+              <span class="poll-bar" style="width:${pct}%"></span>
+              <span>${escapeHtml(opt.label)}</span>
+              <strong class="num small">${pct}% (${opt.vote_count})</strong>
+            </button>`;
+        }).join("")}
+        <span class="tiny muted num">Toplam ${total} anonim oy</span>
+      </div>`;
+  }
+
+  function renderActiveFilterChips() {
+    const row = $("#activeFiltersRow");
+    const chips = [];
+    if (state.searchQuery) {
+      chips.push(`<button class="chip active" type="button" id="clrQChip">“${escapeHtml(state.searchQuery)}” ${icon("close", 13)}</button>`);
+    }
+    if (state.mediaFilter !== "all") {
+      chips.push(`<button class="chip active" type="button" id="clrMedChip">${state.mediaFilter === "media" ? "Görselli" : "Kaydedilenler"} ${icon("close", 13)}</button>`);
+    }
+    if (!chips.length) {
+      row.classList.add("hidden");
+      return;
+    }
+    row.innerHTML = chips.join("");
+    row.classList.remove("hidden");
+    const cq = $("#clrQChip");
+    if (cq) cq.onclick = () => { state.searchQuery = ""; $("#searchInput").value = ""; loadPosts(); };
+    const cm = $("#clrMedChip");
+    if (cm) cm.onclick = () => { state.mediaFilter = "all"; renderSidebarAndChips(); loadPosts(); };
+  }
+
+  function renderPopularSidebar(posts) {
+    const list = $("#popularTopicsList");
+    if (!list) return;
+    const top = [...posts]
+      .sort((a, b) => (b.support_count + b.comment_count * 2) - (a.support_count + a.comment_count * 2))
+      .slice(0, 4);
+    list.innerHTML = top.length
+      ? top.map((p) => `
+          <button type="button" class="popular-item" data-open-pid="${p.id}">
+            <strong>${escapeHtml(p.title)}</strong>
+            <small class="muted num">${icon("heart", 12)} ${p.support_count} · ${icon("reply", 12)} ${p.comment_count}</small>
+          </button>`).join("")
+      : `<p class="tiny muted">Henüz konu yok.</p>`;
+    list.querySelectorAll("[data-open-pid]").forEach((b) => {
+      b.onclick = () => openThreadView(Number(b.dataset.openPid));
+    });
+  }
+
+  async function loadPosts() {
+    renderActiveFilterChips();
+    const params = new URLSearchParams();
+    if (state.selectedRoom) params.set("room", state.selectedRoom);
+    params.set("sort", state.sort);
+    if (state.searchQuery) params.set("q", state.searchQuery);
+    if (state.mode === "forum") params.set("type", "forum");
+    if (state.mediaFilter === "media") params.set("has_media", "1");
+
+    const data = await api(`/api/posts?${params.toString()}`);
+    let posts = data.posts || [];
+    state.postsCache = posts;
+
+    // Populate popular sidebar from unfiltered stream if viewing feed
+    if (!state.selectedRoom && !state.searchQuery && state.mediaFilter === "all") {
+      renderPopularSidebar(posts);
+    }
+
+    if (state.mode === "pollqa") {
+      posts = posts.filter((p) => p.post_type === "poll" || p.post_type === "qa");
+    }
+    if (state.mediaFilter === "saved") {
+      posts = posts.filter((p) => state.savedPostIds.has(p.id));
+    }
+
+    const postsById = new Map(posts.map((p) => [p.id, p]));
+    const feed = $("#postsFeed");
+    if (!posts.length) {
+      feed.innerHTML = `
+        <div style="text-align:center;padding:48px 16px;" class="muted">
+          <div style="margin-bottom:8px;">${icon("forum", 28)}</div>
+          <h3 style="margin-bottom:4px;">Bu filtrede henüz konu yok</h3>
+          <p class="small">Başka bir oda seçebilir ya da ilk paylaşımı sen açabilirsin.</p>
+        </div>`;
+      return;
+    }
+
+    feed.innerHTML = posts
+      .map((p) => {
+        const roomLabel = p.room_title || labelFor(state.meta.rooms, p.room_slug, "title");
+        const color = catColorFor(p.need_tag);
+        const isSaved = state.savedPostIds.has(p.id);
+        const typeLabel = POST_TYPE_LABELS[p.post_type] || "Paylaşım";
+        const ago = timeAgo(p.created_at);
+        return `
+          <article class="post-card" data-post-id="${p.id}">
+            <div class="post-head">
+              ${avatarForAlias(p.author_alias, 36)}
+              <div class="post-head-meta">
+                <span class="post-author">${escapeHtml(p.author_alias)}</span>
+                ${ago ? `<span>· ${ago}</span>` : ""}
+                <span class="post-cat" style="color:${color};">· ${escapeHtml(roomLabel)}</span>
+                ${p.post_type !== "post" ? `<span class="pill tiny">${escapeHtml(typeLabel)}</span>` : ""}
+                ${p.crisis_flag ? `<span class="pill pill-warn">Hassas</span>` : ""}
+              </div>
+              <button class="icon-btn open-post-menu-btn" data-pid="${p.id}" type="button" aria-label="Konu işlemleri">${icon("more", 18)}</button>
+            </div>
+
+            <button class="post-title-btn open-thread-btn" data-id="${p.id}" type="button">${escapeHtml(p.title)}</button>
+            <div class="post-excerpt">${escapeHtml(p.content)}</div>
+            ${renderGalleryHtml(p)}
+            ${renderPollBlock(p, false)}
+
+            <footer class="post-foot">
+              <button class="foot-btn${p.i_supported ? " active" : ""} support-btn" data-id="${p.id}" type="button">
+                ${icon("heart", 17)} <span class="num">${p.support_count}</span> <span class="hide-xs">destek</span>
+              </button>
+              <button class="foot-btn open-thread-btn" data-id="${p.id}" type="button">
+                ${icon("reply", 17)} <span class="num">${p.comment_count}</span> <span class="hide-xs">yanıt</span>
+              </button>
+              <span class="foot-spacer"></span>
+              <button class="foot-btn${isSaved ? " active" : ""} save-post-btn" data-id="${p.id}" type="button" aria-label="Kaydet" title="${isSaved ? "Kaydedildi" : "Kaydet"}">
+                ${icon("save", 17)}
+              </button>
+            </footer>
+          </article>`;
+      })
+      .join("");
+
+    bindPostHandlers(feed, postsById);
+  }
+
+  function bindPostHandlers(container, postsById) {
+    container.querySelectorAll(".open-thread-btn").forEach((b) => {
+      b.onclick = () => openThreadView(Number(b.dataset.id));
+    });
+    container.querySelectorAll(".support-btn").forEach((b) => {
+      b.onclick = async () => {
+        if (!state.user) return openAuthModal();
+        const res = await api(`/api/posts/${b.dataset.id}/support`, { method: "POST" });
+        b.classList.toggle("active", res.i_supported);
+        b.innerHTML = `${icon("heart", 17)} <span class="num">${res.support_count}</span> <span class="hide-xs">destek</span>`;
+      };
+    });
+    container.querySelectorAll(".save-post-btn").forEach((b) => {
+      b.onclick = () => {
+        const saved = toggleSavedPost(b.dataset.id);
+        b.classList.toggle("active", saved);
+        toast(saved ? "Kaydedilenlere eklendi." : "Kaydedilenlerden çıkarıldı.");
+        if (state.mediaFilter === "saved" && !saved) loadPosts();
+      };
+    });
+    container.querySelectorAll(".unblur-post-btn").forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const pid = Number(b.dataset.pid);
+        state.unblurredPosts.add(pid);
+        const gal = container.querySelector(`[data-gallery-pid="${pid}"]`);
+        if (gal) {
+          gal.classList.remove("is-blurred");
+          gal.querySelector(".sensitive-overlay")?.remove();
+        }
+      };
+    });
+    container.querySelectorAll(".open-lightbox-btn").forEach((b) => {
+      b.onclick = () => {
+        const p = postsById.get(Number(b.dataset.pid));
+        if (!p) return;
+        if (p.images_sensitive && !state.unblurredPosts.has(p.id)) {
+          state.unblurredPosts.add(p.id);
+          loadPosts();
+          return;
+        }
+        openLightbox(p.images || [], Number(b.dataset.idx || 0));
+      };
+    });
+    container.querySelectorAll(".open-post-menu-btn").forEach((b) => {
+      b.onclick = () => {
+        const p = postsById.get(Number(b.dataset.pid));
+        if (p) openPostMenu(p);
+      };
+    });
+    container.querySelectorAll(".react-btn").forEach((b) => {
+      b.onclick = async () => {
+        if (!state.user) return openAuthModal();
+        const pid = Number(b.dataset.pid);
+        await api(`/api/posts/${pid}/react`, {
+          method: "POST",
+          body: JSON.stringify({ reaction: b.dataset.rkey }),
+        });
+        if (state.activePostId === pid) await refreshThreadView(false);
+        else await loadPosts();
+      };
+    });
+  }
+
+  function openPostMenu(p) {
     const isMe = state.user && state.user.id === p.author_id;
     const isSaved = state.savedPostIds.has(p.id);
-    const head = document.getElementById("threadHead");
-    head.innerHTML = `
-      <div class="post-meta-line">
-        ${avatarDotHtml(p.author_alias)}
-        <span class="type-label">${escapeHtml(typeLabel)}</span>
-        <span>·</span>
-        <span>${escapeHtml(roomLabel)}</span>
-        <span>·</span>
-        <span>u/${escapeHtml(p.author_alias)}</span>
-      </div>
-      <h2>${escapeHtml(p.title)}</h2>
-      <div class="thread-body">${escapeHtml(p.content)}</div>
-      ${renderGalleryHtml(p)}
-      <div class="post-actions">
-        <button id="threadSupportBtn" class="act-btn ${p.i_supported ? "voted" : ""}" type="button">▲ Yanındayım (${p.support_count})</button>
-        ${renderReactionButtonsHtml(p)}
-        <button class="act-btn subtle save-post-btn ${isSaved ? "voted" : ""}" data-id="${p.id}" type="button">${isSaved ? "★ Kaydedildi" : "☆ Kaydet"}</button>
-        ${
-          !isMe
-            ? `<button id="threadFriendBtn" class="act-btn subtle" type="button">+ Arkadaş İsteği</button>
-               <button id="threadReportBtn" class="act-btn subtle" type="button">Bildir</button>`
-            : ""
-        }
-      </div>
-    `;
+    const body = $("#postMenuBody");
+    body.innerHTML = `
+      <button type="button" class="action-sheet-item" id="pmSave">${icon("save", 18)}<span>${isSaved ? "Kaydı kaldır" : "Kaydet"}</span></button>
+      <button type="button" class="action-sheet-item" id="pmRoom">${roomIcon(p.room_slug, 18)}<span>${escapeHtml(p.room_title || p.room_slug)} odasına git</span></button>
+      ${!isMe ? `<button type="button" class="action-sheet-item" id="pmFriend">${icon("user", 18)}<span>${escapeHtml(p.author_alias)} ile arkadaş ol</span></button>` : ""}
+      <button type="button" class="action-sheet-item danger" id="pmReport">${icon("flag", 18)}<span>Bildir / Şikayet et</span></button>`;
+    $("#postMenuModal").classList.remove("hidden");
 
-    document.getElementById("threadSupportBtn").onclick = async () => {
-      if (!state.user) return openAuthModal();
-      const res = await api(`/api/posts/${p.id}/support`, { method: "POST" });
-      const b = document.getElementById("threadSupportBtn");
-      b.textContent = `▲ Yanındayım (${res.support_count})`;
-      b.classList.toggle("voted", res.i_supported);
+    $("#pmSave").onclick = () => {
+      const saved = toggleSavedPost(p.id);
+      $("#postMenuModal").classList.add("hidden");
+      toast(saved ? "Kaydedilenlere eklendi." : "Kaydı kaldırıldı.");
+      loadPosts();
     };
-
-    const tfb = document.getElementById("threadFriendBtn");
-    if (tfb) tfb.onclick = () => promptFriendRequest(p.author_id, p.author_alias);
-
-    const trb = document.getElementById("threadReportBtn");
-    if (trb) {
-      trb.onclick = async () => {
-        if (!state.user) return openAuthModal();
-        const reason = await askActionPrompt({
-          title: "Paylaşımı Bildir",
-          description: "Bu paylaşımı bildirme nedenini kısaca yaz:",
-          defaultValue: "Topluluk kurallarına aykırı içerik",
-          confirmLabel: "Bildir",
-        });
-        if (!reason) return;
-        await api("/api/safety/report", {
+    $("#pmRoom").onclick = () => {
+      $("#postMenuModal").classList.add("hidden");
+      selectRoom(p.room_slug);
+    };
+    const pf = $("#pmFriend");
+    if (pf) {
+      pf.onclick = () => {
+        $("#postMenuModal").classList.add("hidden");
+        promptFriendRequest(p.author_id, p.author_alias);
+      };
+    }
+    $("#pmReport").onclick = async () => {
+      $("#postMenuModal").classList.add("hidden");
+      if (!state.user) return openAuthModal();
+      const reason = await askActionPrompt({
+        title: "İçeriği Bildir",
+        description: "Bu paylaşımı neden bildirmek istediğini kısaca yaz.",
+        confirmLabel: "Bildir",
+      });
+      if (!reason) return;
+      try {
+        const res = await api("/api/safety/report", {
           method: "POST",
           body: JSON.stringify({ target_type: "post", target_id: p.id, reason }),
         });
-        openInfoModal("Bildirim Alındı", `<p class="small">Bildirimin incelenmek üzere güvenli şekilde kaydedildi.</p>`);
-      };
-    }
-
-    bindPostInteractionHandlers(head, postsById);
-  }
-
-  renderThreadPoll(p);
-  renderThreadComments(p, comments);
-}
-
-function renderThreadPoll(p) {
-  const box = document.getElementById("threadPollBox");
-  if (p.post_type !== "poll" || !p.poll_options?.length) {
-    box.classList.add("hidden");
-    box.innerHTML = "";
-    return;
-  }
-  box.classList.remove("hidden");
-  const total = p.poll_total_votes || 0;
-  box.innerHTML =
-    p.poll_options
-      .map((o) => {
-        const pct = total ? Math.round((o.vote_count / total) * 100) : 0;
-        const chosen = p.user_vote_option_id === o.id;
-        return `
-          <button class="poll-option-btn ${chosen ? "chosen" : ""}" data-oid="${o.id}" type="button">
-            <span class="poll-fill" style="width:${pct}%"></span>
-            <span class="poll-row-inner">
-              <span>${escapeHtml(o.label)}</span>
-              <span class="muted small num">${pct}% (${o.vote_count})</span>
-            </span>
-          </button>`;
-      })
-      .join("") + `<div class="muted small">Toplam ${total} anonim oy</div>`;
-
-  box.querySelectorAll(".poll-option-btn").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!state.user) return openAuthModal();
-      const res = await api(`/api/posts/${p.id}/vote`, {
-        method: "POST",
-        body: JSON.stringify({ option_id: Number(btn.dataset.oid) }),
-      });
-      p.poll_options = res.poll_options;
-      p.user_vote_option_id = res.user_vote_option_id;
-      p.poll_total_votes = res.poll_total_votes;
-      renderThreadPoll(p);
-    };
-  });
-}
-
-function renderThreadComments(p, comments) {
-  document.getElementById("threadRepliesCount").textContent = `Tartışma & Yanıtlar (${comments.length})`;
-  const list = document.getElementById("threadCommentsList");
-  if (!comments.length) {
-    list.innerHTML = `<p class="muted small">Henüz kimse yazmadı. İlk yanıtı veya görseli sen ekleyebilirsin.</p>`;
-    return;
-  }
-
-  const ordered = [...comments];
-  if (state.commentSort === "helpful" || p.post_type === "qa") {
-    ordered.sort((a, b) => (b.helpful_count - a.helpful_count) || (a.id - b.id));
-  }
-
-  list.innerHTML = ordered
-    .map(
-      (c) => `
-      <div class="forum-entry" id="comment-entry-${c.id}">
-        <div class="forum-entry-head">
-          <span class="row-gap">${avatarDotHtml(c.author_alias)} <strong>#${c.entry_no} u/${escapeHtml(c.author_alias)}</strong></span>
-          <div class="row-gap">
-            <button class="act-btn helpful-btn ${c.i_helpful ? "voted" : ""}" data-cid="${c.id}" type="button">
-              ✓ Faydalı (${c.helpful_count})
-            </button>
-            <button class="act-btn quote-reply-btn" data-cid="${c.id}" data-alias="${escapeHtml(c.author_alias)}" type="button">
-              ↩ Yanıtla
-            </button>
-          </div>
-        </div>
-        ${
-          c.parent_alias
-            ? `<div class="forum-quote">@u/${escapeHtml(c.parent_alias)}: "${escapeHtml(c.parent_excerpt || "")}"</div>`
-            : ""
-        }
-        <div class="forum-entry-body">${escapeHtml(c.content)}</div>
-        ${
-          c.image_url
-            ? `<div class="comment-img-wrap">
-                 <img src="${escapeHtml(c.image_url)}" alt="Yanıt görseli" class="comment-lightbox-img" loading="lazy" />
-               </div>`
-            : ""
-        }
-      </div>`
-    )
-    .join("");
-
-  list.querySelectorAll(".comment-lightbox-img").forEach((img) => {
-    img.onclick = () => openLightbox([img.getAttribute("src")], 0);
-  });
-
-  list.querySelectorAll(".helpful-btn").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!state.user) return openAuthModal();
-      const res = await api(`/api/comments/${btn.dataset.cid}/helpful`, { method: "POST" });
-      btn.textContent = `✓ Faydalı (${res.helpful_count})`;
-      btn.classList.toggle("voted", res.i_helpful);
-    };
-  });
-
-  list.querySelectorAll(".quote-reply-btn").forEach((btn) => {
-    btn.onclick = () => {
-      state.replyToComment = { id: Number(btn.dataset.cid), alias: btn.dataset.alias };
-      const banner = document.getElementById("replyingToBanner");
-      banner.innerHTML = `@u/${escapeHtml(btn.dataset.alias)} <button id="clearReplyTarget" class="act-btn" style="padding:0 6px;min-height:22px;" type="button">×</button>`;
-      banner.classList.remove("hidden");
-      document.getElementById("clearReplyTarget").onclick = () => {
-        state.replyToComment = null;
-        banner.classList.add("hidden");
-      };
-      document.getElementById("threadReplyInput").focus();
-    };
-  });
-}
-
-// ================= COMPOSER & REPLY IMAGE STATE =================
-function renderComposerImagePreviews() {
-  const grid = document.getElementById("composerImagesPreview");
-  const sensWrap = document.getElementById("sensitiveImgToggleWrap");
-  if (!state.composerImages.length) {
-    grid.classList.add("hidden");
-    sensWrap.classList.add("hidden");
-    grid.innerHTML = "";
-    return;
-  }
-  grid.classList.remove("hidden");
-  sensWrap.classList.remove("hidden");
-  grid.innerHTML = state.composerImages
-    .map(
-      (uri, idx) => `
-      <div class="preview-tile">
-        <img src="${escapeHtml(uri)}" alt="Önizleme ${idx + 1}" />
-        <span class="exif-clean-tag">EXIF Temiz</span>
-        <button type="button" class="preview-remove-btn" data-rm-idx="${idx}" aria-label="Görseli kaldır">×</button>
-      </div>`
-    )
-    .join("");
-
-  grid.querySelectorAll("[data-rm-idx]").forEach((btn) => {
-    btn.onclick = () => {
-      state.composerImages.splice(Number(btn.dataset.rmIdx), 1);
-      renderComposerImagePreviews();
-    };
-  });
-}
-
-function clearReplyImage() {
-  state.replyImage = "";
-  const wrap = document.getElementById("replyImagePreviewWrap");
-  const inp = document.getElementById("replyImageInput");
-  if (wrap) {
-    wrap.classList.add("hidden");
-    wrap.innerHTML = "";
-  }
-  if (inp) inp.value = "";
-}
-
-function renderReplyImagePreview() {
-  const wrap = document.getElementById("replyImagePreviewWrap");
-  if (!state.replyImage) return clearReplyImage();
-  wrap.classList.remove("hidden");
-  wrap.innerHTML = `
-    <img src="${escapeHtml(state.replyImage)}" alt="Yanıt görseli önizleme" />
-    <div style="flex:1;" class="tiny">
-      <strong style="color:var(--accent);">Görsel hazır</strong>
-      <div class="muted">EXIF &amp; konum verisi otomatik temizlendi</div>
-    </div>
-    <button type="button" id="removeReplyImgBtn" class="icon-btn" style="width:28px;height:28px;font-size:0.95rem;" aria-label="Görseli kaldır">×</button>
-  `;
-  document.getElementById("removeReplyImgBtn").onclick = clearReplyImage;
-}
-
-// ================= AI ASSISTANT =================
-async function loadAiHistory() {
-  const log = document.getElementById("aiChatLog");
-  if (!state.user) {
-    log.innerHTML = `
-      <div class="bubble other">
-        Merhaba. Ben Psikolojik İlk Yardım ve Hak Rehberi asistanıyım. Sohbet etmek için sağ üstten uydurma bir takma adla giriş yapabilir veya yukarıdaki hazır başlıklardan 6284 / ŞÖNİM bilgilerine bakabilirsin.
-      </div>`;
-    return;
-  }
-  const data = await api("/api/ai/history");
-  if (!data.messages.length) {
-    log.innerHTML = `
-      <div class="bubble other">
-        Selam u/${escapeHtml(state.user.alias)}. Şu an seni zorlayan bir durumu, nefes egzersizi ihtiyacını ya da merak ettiğin hukuki adımları yazabilirsin.
-      </div>`;
-    return;
-  }
-  log.innerHTML = data.messages
-    .map(
-      (m) => `
-      <div class="bubble ${m.role === "user" ? "me" : "other"} ${m.triage_level === "urgent_danger" ? "urgent" : ""}">
-        ${m.role === "user" ? escapeHtml(m.content) : renderFormattedText(m.content)}
-      </div>`
-    )
-    .join("");
-  log.scrollTop = log.scrollHeight;
-}
-
-// ================= FRIENDS & DM =================
-async function loadFriends() {
-  const badge = document.getElementById("reqBadge");
-  const mobBadge = document.getElementById("mobReqBadge");
-  const fl = document.getElementById("friendsList");
-  const il = document.getElementById("incomingList");
-  const sl = document.getElementById("suggestionsList");
-
-  if (!state.user) {
-    badge.classList.add("hidden");
-    if (mobBadge) mobBadge.classList.add("hidden");
-    fl.innerHTML = `<p class="muted small">Giriş yaptıktan sonra arkadaşlarını ve özel mesajları görebilirsin.</p>`;
-    il.innerHTML = "";
-    sl.innerHTML = "";
-    return;
-  }
-
-  const data = await api("/api/friends/overview");
-  if (data.incoming.length > 0) {
-    badge.textContent = data.incoming.length;
-    badge.classList.remove("hidden");
-    if (mobBadge) {
-      mobBadge.textContent = data.incoming.length;
-      mobBadge.classList.remove("hidden");
-    }
-  } else {
-    badge.classList.add("hidden");
-    if (mobBadge) mobBadge.classList.add("hidden");
-  }
-
-  fl.innerHTML = data.friends.length
-    ? data.friends
-        .map(
-          (f) => `
-          <div class="sub-card clean-header" style="margin-bottom:0;">
-            <div>
-              <strong>u/${escapeHtml(f.alias)}</strong>
-              <div class="muted small">${escapeHtml(labelFor(state.meta.mood_tags, f.mood_tag))}</div>
-            </div>
-            <button class="btn btn-primary btn-sm open-dm-btn" data-id="${f.id}" type="button">Sohbet</button>
-          </div>`
-        )
-        .join("")
-    : `<p class="muted small">Henüz karşılıklı arkadaşın yok.</p>`;
-
-  il.innerHTML = data.incoming.length
-    ? data.incoming
-        .map(
-          (r) => `
-          <div class="sub-card">
-            <strong>u/${escapeHtml(r.sender_alias)}</strong>
-            <div class="muted small">${escapeHtml(r.intro_note || "Konuşmak istiyor.")}</div>
-            <div class="row-gap" style="margin-top:6px;">
-              <button class="btn btn-primary btn-sm resp-req-btn" data-id="${r.id}" data-act="accept" type="button">Kabul</button>
-              <button class="btn btn-ghost btn-sm resp-req-btn" data-id="${r.id}" data-act="decline" type="button">Reddet</button>
-            </div>
-          </div>`
-        )
-        .join("")
-    : `<p class="muted small">Bekleyen istek yok.</p>`;
-
-  sl.innerHTML = data.suggestions.length
-    ? data.suggestions
-        .map(
-          (s) => `
-          <div class="sub-card">
-            <strong>u/${escapeHtml(s.alias)}</strong>
-            <div class="muted small">${escapeHtml(labelFor(state.meta.mood_tags, s.mood_tag))}</div>
-            <button class="btn btn-ghost btn-sm send-sug-req-btn" style="margin-top:6px;" data-id="${s.id}" data-alias="${escapeHtml(s.alias)}" type="button">İstek Gönder</button>
-          </div>`
-        )
-        .join("")
-    : `<p class="muted small">Şu an öneri yok.</p>`;
-
-  fl.querySelectorAll(".open-dm-btn").forEach((b) => {
-    b.onclick = () => openDm(Number(b.dataset.id));
-  });
-  il.querySelectorAll(".resp-req-btn").forEach((b) => {
-    b.onclick = async () => {
-      await api("/api/friends/respond", {
-        method: "POST",
-        body: JSON.stringify({ request_id: Number(b.dataset.id), action: b.dataset.act }),
-      });
-      await loadFriends();
-    };
-  });
-  sl.querySelectorAll(".send-sug-req-btn").forEach((b) => {
-    b.onclick = () => promptFriendRequest(Number(b.dataset.id), b.dataset.alias);
-  });
-}
-
-async function openDm(friendId) {
-  state.selectedFriendId = friendId;
-  const data = await api(`/api/dm/${friendId}`);
-  document.getElementById("dmTitle").textContent = `u/${data.friend.alias}`;
-  document.getElementById("dmSub").textContent = "Karşılıklı onaylı özel sohbet";
-  document.getElementById("dmActions").classList.remove("hidden");
-  document.getElementById("dmForm").classList.remove("hidden");
-
-  const log = document.getElementById("dmLog");
-  log.innerHTML = data.messages.length
-    ? data.messages.map((m) => `<div class="bubble ${m.sender_id === state.user.id ? "me" : "other"}">${escapeHtml(m.content)}</div>`).join("")
-    : `<p class="muted small">Henüz mesaj yok.</p>`;
-  log.scrollTop = log.scrollHeight;
-}
-
-// ================= MODALS & CAMOUFLAGE =================
-function openAuthModal() {
-  document.getElementById("authModal").classList.remove("hidden");
-}
-window.openAuthModal = openAuthModal;
-
-function openComposerModal() {
-  if (!state.user) return openAuthModal();
-  if (state.selectedRoom) document.getElementById("postRoom").value = state.selectedRoom;
-  const defaultType = state.mode === "forum" ? "forum" : state.mode === "pollqa" ? "qa" : "post";
-  setComposerType(defaultType);
-  document.getElementById("composerModal").classList.remove("hidden");
-}
-
-function setComposerType(ptype) {
-  state.composerType = ptype;
-  document.querySelectorAll(".format-btn").forEach((b) => b.classList.toggle("active", b.dataset.ptype === ptype));
-  document.getElementById("pollBuilder").classList.toggle("hidden", ptype !== "poll");
-}
-
-function openInfoModal(title, html) {
-  document.getElementById("infoModalTitle").textContent = title;
-  document.getElementById("infoModalBody").innerHTML = html;
-  document.getElementById("infoModal").classList.remove("hidden");
-}
-
-function showEmergencyModal() {
-  openInfoModal(
-    "Resmî Acil & Sosyal Destek Hatları (7/24)",
-    state.meta.emergency_contacts
-      .map(
-        (c) => `
-        <div class="sub-card">
-          <strong>${escapeHtml(c.name)} — ${escapeHtml(c.contact)}</strong>
-          <div class="small">${escapeHtml(c.scope)}</div>
-          <div class="muted small">${escapeHtml(c.note)}</div>
-        </div>`
-      )
-      .join("")
-  );
-}
-
-function showLegalGuideModal() {
-  openInfoModal(
-    "Yasal Başvuru Yolları (6284, Delil & Konukevi)",
-    state.meta.legal_pathways
-      .map(
-        (lp) => `
-        <div class="sub-card">
-          <strong>${escapeHtml(lp.title)}</strong>
-          <ol class="small" style="padding-left:18px; margin:6px 0 0;">
-            ${lp.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
-          </ol>
-        </div>`
-      )
-      .join("")
-  );
-}
-
-function toggleCamouflage(enable) {
-  state.isCamouflaged = enable;
-  const sanctuary = document.getElementById("sanctuaryRoot");
-  const camo = document.getElementById("camouflageView");
-  closeLightbox();
-  if (enable) {
-    sanctuary.classList.add("hidden");
-    camo.classList.remove("hidden");
-    camo.setAttribute("aria-hidden", "false");
-    document.title = "Ev Usulü Süzme Mercimek Çorbası Tarifi";
-  } else {
-    camo.classList.add("hidden");
-    camo.setAttribute("aria-hidden", "true");
-    sanctuary.classList.remove("hidden");
-    document.title = state.originalTitle;
-  }
-}
-
-// ================= EVENT BINDINGS =================
-function bindEvents() {
-  document.getElementById("brandHomeBtn").onclick = () => {
-    state.selectedRoom = "";
-    switchMode("feed");
-  };
-
-  document.querySelectorAll(".mode-btn").forEach((btn) => {
-    btn.onclick = () => switchMode(btn.dataset.mode);
-  });
-
-  document.querySelectorAll("[data-mob-mode]").forEach((btn) => {
-    btn.onclick = () => switchMode(btn.dataset.mobMode);
-  });
-
-  const mobCompose = document.getElementById("mobComposeBtn");
-  if (mobCompose) mobCompose.onclick = openComposerModal;
-
-  document.getElementById("themeCycleBtn").onclick = cycleTheme;
-  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.onclick = () => applyTheme(btn.dataset.setTheme);
-  });
-
-  document.querySelectorAll(".sort-link[data-sort]").forEach((btn) => {
-    btn.onclick = () => {
-      state.sort = btn.dataset.sort;
-      document.querySelectorAll(".sort-link[data-sort]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      loadPosts();
-    };
-  });
-
-  document.querySelectorAll("[data-mediafilter]").forEach((btn) => {
-    btn.onclick = () => {
-      state.mediaFilter = btn.dataset.mediafilter;
-      document.querySelectorAll("[data-mediafilter]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      loadPosts();
-    };
-  });
-
-  document.querySelectorAll("[data-csort]").forEach((btn) => {
-    btn.onclick = () => {
-      state.commentSort = btn.dataset.csort;
-      document.querySelectorAll("[data-csort]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      if (state.activeThreadData) {
-        renderThreadComments(state.activeThreadData.post, state.activeThreadData.comments || []);
+        toast(res.message || "Bildirim kaydedildi.");
+      } catch (err) {
+        toast(err.message);
       }
     };
-  });
+  }
 
-  let searchDebounce = null;
-  document.getElementById("searchInput").oninput = (e) => {
-    clearTimeout(searchDebounce);
-    searchDebounce = setTimeout(() => {
-      state.searchQuery = e.target.value.trim();
-      loadPosts();
-    }, 200);
-  };
-
-  document.getElementById("backToFeedBtn").onclick = () => closeThreadView(true);
-
-  // Composer Multi-Image Upload with EXIF Stripping
-  document.getElementById("postImageInput").onchange = async (e) => {
-    const fb = document.getElementById("postFeedback");
-    const files = Array.from(e.target.files || []);
-    e.target.value = "";
-    if (!files.length) return;
-    const slots = 3 - state.composerImages.length;
-    if (slots <= 0) {
-      showFeedback(fb, "Bir paylaşıma en fazla 3 görsel ekleyebilirsin.", false);
-      return;
-    }
-    try {
-      for (const f of files.slice(0, slots)) {
-        const cleanUri = await scrubAndCompressImageFile(f);
-        state.composerImages.push(cleanUri);
-      }
-      fb.classList.add("hidden");
-      renderComposerImagePreviews();
-    } catch (err) {
-      showFeedback(fb, err.message, false);
-    }
-  };
-
-  // Discussion Reply Image Upload with EXIF Stripping
-  document.getElementById("replyImageInput").onchange = async (e) => {
-    const fb = document.getElementById("threadReplyFeedback");
-    const file = (e.target.files || [])[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      state.replyImage = await scrubAndCompressImageFile(file, 880, 0.78);
-      fb.classList.add("hidden");
-      renderReplyImagePreview();
-    } catch (err) {
-      showFeedback(fb, err.message, false);
-    }
-  };
-
-  document.getElementById("threadReplyForm").onsubmit = async (e) => {
-    e.preventDefault();
+  async function promptFriendRequest(targetId, alias) {
     if (!state.user) return openAuthModal();
+    const note = await askActionPrompt({
+      title: `${alias} ile arkadaş ol`,
+      description: "Karşılıklı onay olmadan özel mesaj açılamaz. İstersen kısa bir selam notu ekle:",
+      defaultValue: "Yazdıkların iyi geldi, istersen konuşabiliriz.",
+      confirmLabel: "İstek gönder",
+    });
+    if (note === null) return;
+    try {
+      const res = await api("/api/friends/request", {
+        method: "POST",
+        body: JSON.stringify({ target_id: targetId, intro_note: note }),
+      });
+      toast(res.status === "accepted" ? `${alias} artık arkadaşın!` : "Arkadaşlık isteği gönderildi.");
+      loadFriendsBadge();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  /* ================= THREAD VIEW ================= */
+  async function openThreadView(postId) {
+    state.activePostId = postId;
+    state.replyToComment = null;
+    clearReplyImage();
+    $("#streamListView").classList.add("hidden");
+    $("#threadView").classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "instant" });
+    await refreshThreadView(false);
+    stopThreadPolling();
+    state.threadTimer = setInterval(() => {
+      if (state.activePostId && !document.hidden) refreshThreadView(true).catch(() => {});
+    }, 5500);
+  }
+
+  async function refreshThreadView(commentsOnly = false) {
     if (!state.activePostId) return;
-    const input = document.getElementById("threadReplyInput");
-    const fb = document.getElementById("threadReplyFeedback");
-    const txt = input.value.trim();
-    if (!txt && !state.replyImage) {
-      showFeedback(fb, "Yanıt metni yaz veya bir görsel seç.", false);
+    const data = await api(`/api/posts/${state.activePostId}`);
+    state.activeThreadData = data;
+    const p = data.post;
+    const comments = data.comments || [];
+
+    if (!commentsOnly) {
+      const color = catColorFor(p.need_tag);
+      const isSaved = state.savedPostIds.has(p.id);
+      const ago = timeAgo(p.created_at);
+      const head = $("#threadHead");
+      head.innerHTML = `
+        <div class="post-head">
+          ${avatarForAlias(p.author_alias, 40)}
+          <div class="post-head-meta">
+            <span class="post-author">${escapeHtml(p.author_alias)}</span>
+            ${ago ? `<span>· ${ago}</span>` : ""}
+            <span class="post-cat" style="color:${color};">· ${escapeHtml(p.room_title || p.room_slug)}</span>
+          </div>
+          <button class="icon-btn open-post-menu-btn" data-pid="${p.id}" type="button" aria-label="İşlemler">${icon("more", 18)}</button>
+        </div>
+        <h1 style="margin:8px 0 12px;font-size:clamp(1.28rem,2.4vw,1.62rem);">${escapeHtml(p.title)}</h1>
+        <div class="post-body-full">${renderFormattedText(p.content)}</div>
+        ${renderGalleryHtml(p)}
+        ${renderReactionStrip(p)}
+        <footer class="post-foot" style="margin-top:14px;">
+          <button class="foot-btn${p.i_supported ? " active" : ""} support-btn" data-id="${p.id}" type="button">${icon("heart", 17)} <span class="num">${p.support_count}</span> destek</button>
+          <span class="foot-btn">${icon("reply", 17)} <span class="num">${comments.length}</span> yanıt</span>
+          <span class="foot-spacer"></span>
+          <button class="foot-btn${isSaved ? " active" : ""} save-post-btn" data-id="${p.id}" type="button">${icon("save", 17)} ${isSaved ? "Kaydedildi" : "Kaydet"}</button>
+        </footer>`;
+      bindPostHandlers(head, new Map([[p.id, p]]));
+
+      const pollBox = $("#threadPollBox");
+      if (p.post_type === "poll" && p.poll_options?.length) {
+        pollBox.innerHTML = renderPollBlock(p, true);
+        pollBox.classList.remove("hidden");
+        pollBox.querySelectorAll(".vote-opt-btn").forEach((b) => {
+          b.onclick = async () => {
+            if (!state.user) return openAuthModal();
+            const res = await api(`/api/posts/${p.id}/vote`, {
+              method: "POST",
+              body: JSON.stringify({ option_id: Number(b.dataset.oid) }),
+            });
+            p.poll_options = res.poll_options;
+            p.user_vote_option_id = res.user_vote_option_id;
+            p.poll_total_votes = res.poll_total_votes;
+            refreshThreadView(false);
+          };
+        });
+      } else {
+        pollBox.classList.add("hidden");
+      }
+    }
+
+    $("#threadRepliesCount").textContent = `${comments.length} yanıt`;
+    let ordered = [...comments];
+    if (state.commentSort === "helpful") {
+      ordered.sort((a, b) => (b.helpful_count || 0) - (a.helpful_count || 0) || a.id - b.id);
+    } else {
+      ordered.sort((a, b) => a.id - b.id);
+    }
+    const byId = new Map(comments.map((c) => [c.id, c]));
+    const list = $("#threadCommentsList");
+    list.innerHTML = ordered.length
+      ? ordered.map((c) => {
+          const parent = c.parent_id ? byId.get(c.parent_id) : null;
+          const imgHtml = c.image_url ? `<img class="comment-img open-cimg-btn" src="${c.image_url}" alt="Yanıt görseli" data-src="${c.image_url}" />` : "";
+          return `
+            <div class="comment-item${parent ? " nested" : ""}" id="comment-${c.id}">
+              <div class="comment-head">
+                ${avatarForAlias(c.author_alias, 28)}
+                <span class="post-author" style="font-size:0.84rem;">${escapeHtml(c.author_alias)}</span>
+                <span>#${c.id}</span>
+                <span>· ${timeAgo(c.created_at)}</span>
+              </div>
+              <div class="comment-text">${parent ? `<span class="reply-quote">@${escapeHtml(parent.author_alias)} (#${parent.id})</span> ` : ""}${escapeHtml(c.content)}</div>
+              ${imgHtml}
+              <div class="comment-foot">
+                <button type="button" class="foot-btn${c.i_helpful ? " active" : ""} helpful-btn" data-cid="${c.id}">
+                  ${icon("check", 15)} Faydalı (${c.helpful_count || 0})
+                </button>
+                <button type="button" class="foot-btn reply-to-btn" data-cid="${c.id}" data-alias="${escapeHtml(c.author_alias)}">Yanıtla</button>
+              </div>
+            </div>`;
+        }).join("")
+      : `<p class="small muted" style="padding:20px 0;">Henüz yanıt yok. İlk destek mesajını sen yazabilirsin.</p>`;
+
+    list.querySelectorAll(".helpful-btn").forEach((b) => {
+      b.onclick = async () => {
+        if (!state.user) return openAuthModal();
+        await api(`/api/comments/${b.dataset.cid}/helpful`, { method: "POST" });
+        refreshThreadView(true);
+      };
+    });
+    list.querySelectorAll(".reply-to-btn").forEach((b) => {
+      b.onclick = () => {
+        state.replyToComment = { id: Number(b.dataset.cid), alias: b.dataset.alias };
+        const ban = $("#replyingToBanner");
+        ban.innerHTML = `@${escapeHtml(b.dataset.alias)} (#${b.dataset.cid}) <button type="button" id="cancelReplyTo" style="color:inherit;">×</button>`;
+        ban.classList.remove("hidden");
+        $("#cancelReplyTo").onclick = () => { state.replyToComment = null; ban.classList.add("hidden"); };
+        $("#threadReplyInput").focus();
+      };
+    });
+    list.querySelectorAll(".open-cimg-btn").forEach((img) => {
+      img.onclick = () => openLightbox([img.dataset.src], 0);
+    });
+  }
+
+  /* ================= COMPOSER & REPLY IMAGES ================= */
+  function renderComposerImagePreviews() {
+    const grid = $("#composerImagesPreview");
+    const sens = $("#sensitiveImgToggleWrap");
+    if (!state.composerImages.length) {
+      grid.classList.add("hidden");
+      sens.classList.add("hidden");
+      grid.innerHTML = "";
       return;
     }
-    try {
-      await api(`/api/posts/${state.activePostId}/comments`, {
-        method: "POST",
-        body: JSON.stringify({
-          content: txt,
-          image_url: state.replyImage || "",
-          parent_id: state.replyToComment ? state.replyToComment.id : null,
-        }),
+    grid.classList.remove("hidden");
+    sens.classList.remove("hidden");
+    grid.innerHTML = state.composerImages.map((src, i) => `
+      <div class="upload-thumb">
+        <img src="${src}" alt="Yüklenen görsel ${i + 1}" />
+        <button type="button" data-rm-img="${i}" aria-label="Görseli kaldır">×</button>
+      </div>`).join("");
+    grid.querySelectorAll("[data-rm-img]").forEach((b) => {
+      b.onclick = () => {
+        state.composerImages.splice(Number(b.dataset.rmImg), 1);
+        renderComposerImagePreviews();
+      };
+    });
+  }
+
+  function clearReplyImage() {
+    state.replyImage = "";
+    const wrap = $("#replyImagePreviewWrap");
+    if (wrap) { wrap.classList.add("hidden"); wrap.innerHTML = ""; }
+    const inp = $("#replyImageInput");
+    if (inp) inp.value = "";
+  }
+
+  function renderReplyImagePreview() {
+    const wrap = $("#replyImagePreviewWrap");
+    if (!state.replyImage) return clearReplyImage();
+    wrap.classList.remove("hidden");
+    wrap.innerHTML = `
+      <div class="row-gap">
+        <img src="${state.replyImage}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--rule);" alt="Yanıt görsel önizleme" />
+        <span class="tiny muted">EXIF temizlendi</span>
+        <button type="button" class="text-link" id="removeReplyImgBtn">Kaldır</button>
+      </div>`;
+    $("#removeReplyImgBtn").onclick = clearReplyImage;
+  }
+
+  /* ================= AI REHBER ================= */
+  async function loadAiHistory() {
+    const data = await api("/api/ai/history");
+    const msgs = state.user ? (data.messages || []) : state.guestAiMessages;
+    renderAiLog(msgs);
+  }
+
+  function renderAiLog(messages) {
+    const log = $("#aiChatLog");
+    if (!messages.length) {
+      log.innerHTML = `
+        <div class="chat-empty">
+          <h1>Ne konuşalım?</h1>
+          <p class="small muted">Burada yargılanmadan yazabilir, nefes egzersizi veya 6284 / ŞÖNİM yönlendirmesi alabilirsin.</p>
+          <div class="quick-chips">
+            <button class="chip ai-quick-chip" data-prompt="Çok kaygılıyım, kalbim hızlı atıyor ve nefes almakta zorlanıyorum." type="button">Kaygı &amp; Nefes</button>
+            <button class="chip ai-quick-chip" data-prompt="Evdeki şiddet ve tehdit nedeniyle 6284 uzaklaştırma kararı nasıl alınır?" type="button">6284 Uzaklaştırma</button>
+            <button class="chip ai-quick-chip" data-prompt="Maddi gelirim yok, sığınma evi ve ücretsiz avukat için nereye başvurabilirim?" type="button">Sığınma &amp; Baro</button>
+            <button class="chip ai-quick-chip" data-prompt="Şu an kendimi çok yalnız hissediyorum, sadece konuşmaya ihtiyacım var." type="button">Yalnızım</button>
+          </div>
+        </div>`;
+      log.querySelectorAll(".ai-quick-chip").forEach((c) => {
+        c.onclick = () => sendAiMessage(c.dataset.prompt);
       });
-      input.value = "";
-      clearReplyImage();
-      state.replyToComment = null;
-      document.getElementById("replyingToBanner").classList.add("hidden");
-      fb.classList.add("hidden");
-      await refreshThreadView(true);
-    } catch (err) {
-      showFeedback(fb, err.message, false);
+      return;
     }
-  };
 
-  document.getElementById("openComposerBtn").onclick = openComposerModal;
-  document.getElementById("closeComposerModal").onclick = () => document.getElementById("composerModal").classList.add("hidden");
-  document.querySelectorAll(".format-btn").forEach((b) => {
-    b.onclick = () => setComposerType(b.dataset.ptype);
-  });
-
-  document.getElementById("openNewRoomBtn").onclick = () => {
-    if (!state.user) return openAuthModal();
-    document.getElementById("roomModal").classList.remove("hidden");
-  };
-  document.getElementById("closeRoomModal").onclick = () => document.getElementById("roomModal").classList.add("hidden");
-
-  document.getElementById("newRoomForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const fb = document.getElementById("roomFeedback");
-    try {
-      const res = await api("/api/rooms", {
-        method: "POST",
-        body: JSON.stringify({
-          title: document.getElementById("roomTitleInput").value,
-          short: document.getElementById("roomShortInput").value,
-          default_topic: document.getElementById("roomTopicSelect").value,
-        }),
-      });
-      state.meta.rooms.push(res.room);
-      renderMetadataSelectors();
-      document.getElementById("roomTitleInput").value = "";
-      document.getElementById("roomShortInput").value = "";
-      document.getElementById("roomModal").classList.add("hidden");
-      selectRoom(res.room.slug);
-    } catch (err) {
-      showFeedback(fb, err.message, false);
-    }
-  };
-
-  // Lightbox events
-  document.getElementById("closeLightboxBtn").onclick = closeLightbox;
-  document.getElementById("lightboxStage").onclick = (e) => {
-    if (e.target.id === "lightboxStage") closeLightbox();
-  };
-  document.getElementById("lightboxPrevBtn").onclick = (e) => {
-    e.stopPropagation();
-    state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxImages.length) % state.lightboxImages.length;
-    updateLightboxDom();
-  };
-  document.getElementById("lightboxNextBtn").onclick = (e) => {
-    e.stopPropagation();
-    state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxImages.length;
-    updateLightboxDom();
-  };
-
-  document.getElementById("panicBtn").onclick = () => toggleCamouflage(true);
-  document.getElementById("restoreSanctuaryBtn").onclick = () => toggleCamouflage(false);
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (!document.getElementById("lightboxModal").classList.contains("hidden")) {
-        closeLightbox();
-      } else if (!document.getElementById("actionSheetModal").classList.contains("hidden")) {
-        document.getElementById("actionSheetModal").classList.add("hidden");
-      } else if (!document.getElementById("authModal").classList.contains("hidden")) {
-        document.getElementById("authModal").classList.add("hidden");
-      } else if (!document.getElementById("composerModal").classList.contains("hidden")) {
-        document.getElementById("composerModal").classList.add("hidden");
-      } else if (!document.getElementById("roomModal").classList.contains("hidden")) {
-        document.getElementById("roomModal").classList.add("hidden");
-      } else if (!document.getElementById("infoModal").classList.contains("hidden")) {
-        document.getElementById("infoModal").classList.add("hidden");
-      } else {
-        toggleCamouflage(!state.isCamouflaged);
-      }
-    }
-  });
-
-  document.getElementById("closeAuthModal").onclick = () => document.getElementById("authModal").classList.add("hidden");
-  document.getElementById("closeInfoModal").onclick = () => document.getElementById("infoModal").classList.add("hidden");
-
-  document.getElementById("openConsentBtn").onclick = () => {
-    openInfoModal(
-      "Kullanıcı Sözleşmesi ve Anonimlik İlkesi",
-      `<pre class="consent-box" style="max-height:360px;">${escapeHtml(state.meta.consent_text)}</pre>`
-    );
-  };
-  document.getElementById("openCrisisModalBtn").onclick = showEmergencyModal;
-  document.getElementById("openEmergencyFromAi").onclick = showEmergencyModal;
-  document.getElementById("openLegalGuideBtn").onclick = showLegalGuideModal;
-  const quickLegal = document.getElementById("quickLegalStripBtn");
-  if (quickLegal) quickLegal.onclick = showLegalGuideModal;
-  const quickEmerg = document.getElementById("quickEmergencyStripBtn");
-  if (quickEmerg) quickEmerg.onclick = showEmergencyModal;
-
-  document.querySelectorAll(".auth-tab").forEach((t) => {
-    t.onclick = () => {
-      document.querySelectorAll(".auth-tab").forEach((x) => x.classList.remove("active"));
-      t.classList.add("active");
-      const mode = t.dataset.authmode;
-      document.getElementById("registerForm").classList.toggle("hidden", mode !== "register");
-      document.getElementById("loginForm").classList.toggle("hidden", mode !== "login");
-      document.getElementById("authFeedback").classList.add("hidden");
-    };
-  });
-
-  document.getElementById("registerForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const fb = document.getElementById("authFeedback");
-    try {
-      const res = await api("/api/auth/register", {
-        method: "POST",
-        body: JSON.stringify({
-          alias: document.getElementById("regAlias").value,
-          passcode: document.getElementById("regPass").value,
-          mood_tag: document.getElementById("regMood").value,
-          need_tag: document.getElementById("regNeed").value,
-          region_key: document.getElementById("regRegion").value,
-          province_name: document.getElementById("regProvince").value,
-          is_adult_confirmed: document.getElementById("regAdult").checked,
-          consent_accepted: document.getElementById("regConsent").checked,
-        }),
-      });
-      state.user = res.user;
-      document.getElementById("authModal").classList.add("hidden");
-      renderAuthState();
-      await Promise.all([loadPosts(), loadFriends(), loadAiHistory()]);
-    } catch (err) {
-      showFeedback(fb, err.message, false);
-    }
-  };
-
-  document.getElementById("loginForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const fb = document.getElementById("authFeedback");
-    try {
-      const res = await api("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({
-          alias: document.getElementById("loginAlias").value,
-          passcode: document.getElementById("loginPass").value,
-        }),
-      });
-      state.user = res.user;
-      document.getElementById("authModal").classList.add("hidden");
-      renderAuthState();
-      await Promise.all([loadPosts(), loadFriends(), loadAiHistory()]);
-    } catch (err) {
-      showFeedback(fb, err.message, false);
-    }
-  };
-
-  document.getElementById("newPostForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const fb = document.getElementById("postFeedback");
-    const pollOptions = Array.from(document.querySelectorAll(".poll-opt-input"))
-      .map((i) => i.value.trim())
-      .filter(Boolean);
-
-    try {
-      const res = await api("/api/posts", {
-        method: "POST",
-        body: JSON.stringify({
-          room_slug: document.getElementById("postRoom").value,
-          post_type: state.composerType,
-          mood_tag: document.getElementById("postMood").value,
-          need_tag: document.getElementById("postNeed").value,
-          title: document.getElementById("postTitle").value,
-          content: document.getElementById("postContent").value,
-          images: state.composerImages,
-          images_sensitive: document.getElementById("postImagesSensitive").checked,
-          poll_options: pollOptions,
-          region_key: document.getElementById("postRegion").value,
-          province_name: document.getElementById("postProvince").value,
-        }),
-      });
-      document.getElementById("postTitle").value = "";
-      document.getElementById("postContent").value = "";
-      document.getElementById("postImagesSensitive").checked = false;
-      state.composerImages = [];
-      renderComposerImagePreviews();
-      document.querySelectorAll(".poll-opt-input").forEach((i) => (i.value = ""));
-      fb.classList.add("hidden");
-      document.getElementById("composerModal").classList.add("hidden");
-      if (res.triage_level !== "normal") {
-        openInfoModal(
-          "Yanındayız — Resmî Destek Kanalları",
-          `<p class="small">Paylaşımın eklendi. Acil bir risk hissediyorsan <strong>112</strong>, <strong>Alo 183</strong> veya <strong>KADES</strong> üzerinden 7/24 ücretsiz destek alabilirsin.</p>`
-        );
-      }
-      await loadPosts();
-      if (state.composerType === "forum" || state.composerType === "poll") {
-        openThreadView(res.post.id);
-      }
-    } catch (err) {
-      showFeedback(fb, err.message, false);
-    }
-  };
-
-  document.querySelectorAll(".chip-btn").forEach((btn) => {
-    btn.onclick = () => { document.getElementById("aiInput").value = btn.dataset.prompt; };
-  });
-
-  document.getElementById("aiChatForm").onsubmit = async (e) => {
-    e.preventDefault();
-    if (!state.user) return openAuthModal();
-    const input = document.getElementById("aiInput");
-    const msgText = input.value.trim();
-    if (!msgText) return;
-    input.value = "";
-
-    const log = document.getElementById("aiChatLog");
-    log.insertAdjacentHTML("beforeend", `<div class="bubble me">${escapeHtml(msgText)}</div>`);
+    log.innerHTML = messages.map((m) => {
+      const mine = m.role === "user";
+      return `
+        <div class="msg-line${mine ? " mine" : ""}">
+          <div class="msg-bubble">
+            <span class="msg-who">${mine ? "Sen" : "AI Rehber"}</span>
+            <div class="msg-text">${renderFormattedText(m.content)}</div>
+          </div>
+        </div>`;
+    }).join("");
     log.scrollTop = log.scrollHeight;
+  }
 
+  async function sendAiMessage(text) {
+    const clean = String(text || "").trim();
+    if (clean.length < 2) return;
     try {
       const res = await api("/api/ai/chat", {
         method: "POST",
-        body: JSON.stringify({
-          message: msgText,
-          region_key: document.getElementById("aiRegionSelect").value,
-        }),
+        body: JSON.stringify({ message: clean, region_key: $("#aiRegionSelect").value || "" }),
       });
-      const crisisCard = document.getElementById("aiCrisisCard");
-      if (res.triage_level === "urgent_danger") {
-        crisisCard.innerHTML = `<strong>ACİL DURUM:</strong> Tehlikedeysen hemen <strong>112</strong> veya <strong>Alo 183</strong>'ü ara ya da <strong>KADES</strong> uygulamasını kullan. Ekranı gizlemek için <strong>Gizlen</strong> butonuna dokunabilirsin.`;
-        crisisCard.classList.remove("hidden");
-      } else {
-        crisisCard.classList.add("hidden");
+      if (!state.user) {
+        state.guestAiMessages.push(
+          { role: "user", content: clean },
+          { role: "assistant", content: res.reply }
+        );
       }
-      log.insertAdjacentHTML(
-        "beforeend",
-        `<div class="bubble other ${res.triage_level === "urgent_danger" ? "urgent" : ""}">${renderFormattedText(res.reply)}</div>`
-      );
-      log.scrollTop = log.scrollHeight;
+      $("#aiInput").value = "";
+      sizeTextarea($("#aiInput"));
+      await loadAiHistory();
+      const card = $("#aiCrisisCard");
+      if (res.triage_level && res.triage_level !== "normal" && res.emergency_contacts?.length) {
+        card.innerHTML = `<strong>Acil Destek Kanalları (7/24):</strong> ` +
+          res.emergency_contacts.map((c) => `<span><strong>${escapeHtml(c.name)}:</strong> ${escapeHtml(c.contact)}</span>`).join(" · ");
+        card.classList.remove("hidden");
+      } else {
+        card.classList.add("hidden");
+      }
     } catch (err) {
-      log.insertAdjacentHTML("beforeend", `<div class="bubble other urgent">${escapeHtml(err.message)}</div>`);
+      toast(err.message);
     }
-  };
+  }
 
-  document.getElementById("dmForm").onsubmit = async (e) => {
-    e.preventDefault();
-    if (!state.selectedFriendId) return;
-    const fb = document.getElementById("dmFeedback");
-    const input = document.getElementById("dmInput");
-    try {
-      await api(`/api/dm/${state.selectedFriendId}`, {
-        method: "POST",
-        body: JSON.stringify({ content: input.value }),
-      });
-      input.value = "";
-      fb.classList.add("hidden");
-      await openDm(state.selectedFriendId);
-    } catch (err) {
-      showFeedback(fb, err.message, false);
-    }
-  };
-
-  document.getElementById("unfriendBtn").onclick = async () => {
-    if (!state.selectedFriendId) return;
-    const ok = await askActionPrompt({
-      title: "Arkadaşlığı Sonlandır",
-      description: "Karşılıklı arkadaşlığı ve özel mesaj erişimini kapatmak istiyor musun?",
-      confirmLabel: "Sonlandır",
-      requireInput: false,
-    });
-    if (!ok) return;
-    await api(`/api/friends/${state.selectedFriendId}`, { method: "DELETE" });
-    state.selectedFriendId = null;
-    document.getElementById("dmActions").classList.add("hidden");
-    document.getElementById("dmForm").classList.add("hidden");
-    document.getElementById("dmLog").innerHTML = `<p class="muted small">Arkadaşlık sonlandırıldı.</p>`;
-    await loadFriends();
-  };
-
-  document.getElementById("blockFriendBtn").onclick = async () => {
-    if (!state.selectedFriendId) return;
-    const ok = await askActionPrompt({
-      title: "Kullanıcıyı Engelle",
-      description: "Bu kullanıcıyı engellediğinde paylaşımlarınızı ve mesajlarınızı bir daha göremez.",
-      confirmLabel: "Engelle",
-      requireInput: false,
-    });
-    if (!ok) return;
-    await api("/api/safety/block", {
-      method: "POST",
-      body: JSON.stringify({ target_id: state.selectedFriendId }),
-    });
-    state.selectedFriendId = null;
-    document.getElementById("dmActions").classList.add("hidden");
-    document.getElementById("dmForm").classList.add("hidden");
-    document.getElementById("dmLog").innerHTML = `<p class="muted small">Kullanıcı engellendi.</p>`;
-    await Promise.all([loadFriends(), loadPosts()]);
-  };
-
-  const resetBtn = document.getElementById("resetDemoBtn");
-  if (resetBtn && typeof window.guvenliAlanResetDemo === "function") {
-    resetBtn.classList.remove("hidden");
-    resetBtn.onclick = async () => {
-      const ok = await askActionPrompt({
-        title: "Demo Veriyi Sıfırla",
-        description: "Tarayıcındaki örnek demo verisi başlangıç durumuna sıfırlansın mı?",
-        confirmLabel: "Sıfırla",
-        requireInput: false,
-      });
-      if (!ok) return;
-      window.guvenliAlanResetDemo();
-      state.user = null;
-      renderAuthState();
-      await Promise.all([loadPosts(), loadAiHistory(), loadFriends()]);
+  function openAiOptions() {
+    openInfoModal(
+      "AI Sohbet Ayarları",
+      `<p class="small muted">Bu rehber psikolojik ilk yardım ve 6284 / ŞÖNİM bilgi adımlarını sunar; doktor, psikolog veya avukat yerine geçmez.</p>
+       <div class="action-sheet-list">
+         <button type="button" class="action-sheet-item" id="aiOptLegal">${icon("scale", 18)}<span>6284 &amp; Yasal Haklar</span></button>
+         <button type="button" class="action-sheet-item" id="aiOptEmerg">${icon("phone", 18)}<span>Acil Destek Hatları</span></button>
+         <button type="button" class="action-sheet-item danger" id="aiOptClear">${icon("trash", 18)}<span>Sohbet geçmişini sil</span></button>
+       </div>`
+    );
+    $("#aiOptLegal").onclick = () => showLegalGuideModal();
+    $("#aiOptEmerg").onclick = () => showEmergencyModal();
+    $("#aiOptClear").onclick = async () => {
+      await api("/api/ai/history", { method: "DELETE" });
+      state.guestAiMessages = [];
+      $("#aiCrisisCard").classList.add("hidden");
+      $("#infoModal").classList.add("hidden");
+      await loadAiHistory();
+      toast("Sohbet geçmişi temizlendi.");
     };
   }
-}
 
-function registerPwaServiceWorker() {
-  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  /* ================= MUTUAL FRIENDS & DM ================= */
+  async function loadFriendsBadge() {
+    if (!state.user) {
+      $("#reqBadge").classList.add("hidden");
+      $("#mobReqBadge").classList.add("hidden");
+      return;
+    }
+    try {
+      const ov = await api("/api/friends/overview");
+      const n = (ov.incoming || []).length;
+      $("#reqBadge").textContent = n;
+      $("#reqBadge").classList.toggle("hidden", !n);
+      $("#mobReqBadge").textContent = n;
+      $("#mobReqBadge").classList.toggle("hidden", !n);
+    } catch {}
   }
-}
 
-async function init() {
-  initTheme();
-  loadSavedPosts();
-  state.meta = await api("/api/bootstrap");
-  state.user = state.meta.user;
-  const demoTag = document.getElementById("demoModeFooter");
-  if (demoTag && typeof window.guvenliAlanStaticApi === "function") {
-    demoTag.textContent = "Statik güvenli mod · Veriler yalnızca cihazında (localStorage) tutulur";
+  async function loadFriends() {
+    if (!state.user) {
+      $("#friendsList").innerHTML = `<button class="btn btn-primary solid-cta btn-sm" id="dmLoginBtn" type="button">Giriş yap</button>`;
+      $("#incomingList").innerHTML = "";
+      $("#suggestionsList").innerHTML = "";
+      $("#dmLog").innerHTML = `<div class="chat-empty"><p class="small muted">Özel mesajlaşma yalnızca karşılıklı onaylı arkadaşlar arasında çalışır.</p></div>`;
+      $("#dmForm").classList.add("hidden");
+      $("#dmLoginBtn").onclick = openAuthModal;
+      return;
+    }
+    const ov = await api("/api/friends/overview");
+    const incCount = (ov.incoming || []).length;
+    $("#reqBadge").textContent = incCount;
+    $("#reqBadge").classList.toggle("hidden", !incCount);
+    $("#mobReqBadge").textContent = incCount;
+    $("#mobReqBadge").classList.toggle("hidden", !incCount);
+
+    $("#friendsList").innerHTML = ov.friends?.length
+      ? ov.friends.map((f) => `
+          <button class="dm-person${state.selectedFriendId === f.id ? " active" : ""}" data-fid="${f.id}" type="button">
+            <span class="row-gap" style="gap:8px;">${avatarForAlias(f.alias, 30)}<strong class="small">${escapeHtml(f.alias)}</strong></span>
+            ${icon("next", 14)}
+          </button>`).join("")
+      : `<p class="tiny muted">Henüz arkadaşın yok.</p>`;
+    $("#friendsList").querySelectorAll("[data-fid]").forEach((b) => {
+      b.onclick = () => openDm(Number(b.dataset.fid));
+    });
+
+    $("#incomingList").innerHTML = ov.incoming?.length
+      ? ov.incoming.map((r) => `
+          <div class="sub-card stack-xs">
+            <strong class="small">${escapeHtml(r.sender_alias)}</strong>
+            <div class="tiny muted">${escapeHtml(r.intro_note || "")}</div>
+            <div class="row-gap">
+              <button class="btn btn-primary solid-cta btn-sm fr-resp-btn" data-rid="${r.id}" data-act="accept" type="button">Kabul</button>
+              <button class="btn btn-ghost btn-sm fr-resp-btn" data-rid="${r.id}" data-act="decline" type="button">Reddet</button>
+            </div>
+          </div>`).join("")
+      : `<p class="tiny muted">Bekleyen istek yok.</p>`;
+    $("#incomingList").querySelectorAll(".fr-resp-btn").forEach((b) => {
+      b.onclick = async () => {
+        await api("/api/friends/respond", { method: "POST", body: JSON.stringify({ request_id: Number(b.dataset.rid), action: b.dataset.act }) });
+        loadFriends();
+      };
+    });
+
+    $("#suggestionsList").innerHTML = ov.suggestions?.length
+      ? ov.suggestions.slice(0, 4).map((s) => `
+          <div class="between">
+            <span class="row-gap" style="gap:8px;">${avatarForAlias(s.alias, 26)}<span class="small">${escapeHtml(s.alias)}</span></span>
+            <button class="text-link add-sug-btn" data-uid="${s.id}" data-alias="${escapeHtml(s.alias)}" type="button">+ Ekle</button>
+          </div>`).join("")
+      : `<p class="tiny muted">Yeni öneri yok.</p>`;
+    $("#suggestionsList").querySelectorAll(".add-sug-btn").forEach((b) => {
+      b.onclick = () => promptFriendRequest(Number(b.dataset.uid), b.dataset.alias);
+    });
+
+    if (state.selectedFriendId && ov.friends?.some((f) => f.id === state.selectedFriendId)) {
+      await openDm(state.selectedFriendId);
+    } else {
+      $("#dmLog").innerHTML = `<div class="chat-empty"><p class="small muted">Soldan bir arkadaşını seçerek yazışmaya başla.</p></div>`;
+    }
   }
-  renderMetadataSelectors();
-  renderAuthState();
-  bindEvents();
-  registerPwaServiceWorker();
-  await Promise.all([loadPosts(), loadAiHistory(), loadFriends()]);
-}
 
-init().catch((err) => console.error("Init error:", err));
+  async function openDm(friendId) {
+    state.selectedFriendId = friendId;
+    const data = await api(`/api/dm/${friendId}`);
+    $("#dmTitle").textContent = data.friend.alias;
+    $("#dmSub").textContent = "Karşılıklı onaylı özel sohbet";
+    $("#dmActions").classList.remove("hidden");
+    $("#dmForm").classList.remove("hidden");
+    const log = $("#dmLog");
+    log.innerHTML = data.messages.length
+      ? data.messages.map((m) => {
+          const mine = m.sender_id === state.user.id;
+          return `<div class="msg-line${mine ? " mine" : ""}"><div class="msg-bubble"><span class="msg-who">${mine ? "Sen" : escapeHtml(data.friend.alias)}</span><div class="msg-text">${escapeHtml(m.content)}</div></div></div>`;
+        }).join("")
+      : `<div class="chat-empty"><p class="small muted">Henüz mesaj yok.</p></div>`;
+    log.scrollTop = log.scrollHeight;
+  }
+
+  /* ================= MODALS & CAMOUFLAGE ================= */
+  function openAuthModal() { $("#authModal").classList.remove("hidden"); }
+  function openComposerModal() {
+    if (!state.user) return openAuthModal();
+    if (state.selectedRoom) $("#postRoom").value = state.selectedRoom;
+    setComposerType(state.mode === "forum" ? "forum" : state.mode === "pollqa" ? "qa" : "post");
+    $("#composerModal").classList.remove("hidden");
+  }
+  function openNewRoomModal() {
+    if (!state.user) return openAuthModal();
+    $("#roomModal").classList.remove("hidden");
+  }
+  function setComposerType(ptype) {
+    state.composerType = ptype;
+    $$(".format-btn").forEach((b) => b.classList.toggle("active", b.dataset.ptype === ptype));
+    $("#pollBuilder").classList.toggle("hidden", ptype !== "poll");
+  }
+  function openInfoModal(title, html) {
+    $("#infoModalTitle").textContent = title;
+    $("#infoModalBody").innerHTML = html;
+    $("#infoModal").classList.remove("hidden");
+  }
+  function showEmergencyModal() {
+    openInfoModal(
+      "Resmî Acil & Sosyal Destek Hatları (7/24)",
+      (state.meta?.emergency_contacts || []).map((c) => `
+        <div class="sub-card">
+          <strong>${escapeHtml(c.name)} — ${escapeHtml(c.contact)}</strong>
+          <div class="small">${escapeHtml(c.scope)}</div>
+          <div class="tiny muted">${escapeHtml(c.note)}</div>
+        </div>`).join("")
+    );
+  }
+  function showLegalGuideModal() {
+    openInfoModal(
+      "Yasal Başvuru Yolları (6284, Delil & Konukevi)",
+      (state.meta?.legal_pathways || []).map((lp) => `
+        <div class="sub-card">
+          <strong>${escapeHtml(lp.title)}</strong>
+          <ol class="small" style="padding-left:18px;margin-top:6px;">
+            ${lp.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
+          </ol>
+        </div>`).join("")
+    );
+  }
+  function openBrowseModal() {
+    const rooms = (state.meta?.rooms || []).map((r) => `
+      <button class="action-sheet-item" data-br-room="${r.slug}" type="button">${roomIcon(r.slug, 18)}<span>${escapeHtml(r.title)}</span></button>`).join("");
+    $("#browseModalBody").innerHTML = `
+      <button class="action-sheet-item" data-br-filter="all" type="button">${icon("home", 18)}<span>Tüm konular</span></button>
+      <button class="action-sheet-item" data-br-filter="media" type="button">${icon("image", 18)}<span>Görselli konular</span></button>
+      <button class="action-sheet-item" data-br-filter="saved" type="button">${icon("save", 18)}<span>Kaydedilenler</span></button>
+      <hr class="side-hr" />
+      <div class="side-heading"><span>Odalar</span></div>
+      ${rooms}
+      <button class="action-sheet-item" id="brNewRoom" type="button" style="color:var(--accent);">${icon("plus", 18)}<span>Yeni oda oluştur</span></button>
+      <hr class="side-hr" />
+      <a class="action-sheet-item" href="./analiz.html">${icon("map", 18)}<span>81 İl Harita &amp; Katalog ↗</span></a>
+      <button class="action-sheet-item" id="brSettings" type="button">${icon("settings", 18)}<span>Ayarlar &amp; Tema</span></button>`;
+    $("#browseModal").classList.remove("hidden");
+
+    const close = () => $("#browseModal").classList.add("hidden");
+    $("#browseModalBody").querySelectorAll("[data-br-filter]").forEach((b) => {
+      b.onclick = () => {
+        state.mediaFilter = b.dataset.brFilter;
+        state.selectedRoom = "";
+        close();
+        switchMode("feed");
+      };
+    });
+    $("#browseModalBody").querySelectorAll("[data-br-room]").forEach((b) => {
+      b.onclick = () => { close(); selectRoom(b.dataset.brRoom); };
+    });
+    $("#brNewRoom").onclick = () => { close(); openNewRoomModal(); };
+    $("#brSettings").onclick = () => { close(); switchMode("settings"); };
+  }
+
+  function toggleCamouflage(enable) {
+    state.isCamouflaged = enable;
+    closeLightbox();
+    $("#sanctuaryRoot").classList.toggle("hidden", enable);
+    $("#camouflageView").classList.toggle("hidden", !enable);
+    $("#camouflageView").setAttribute("aria-hidden", enable ? "false" : "true");
+    document.title = enable ? "Ev Usulü Süzme Mercimek Çorbası Tarifi" : state.originalTitle;
+  }
+
+  /* ================= EVENTS ================= */
+  function bindEvents() {
+    $("#brandHomeBtn").onclick = () => { state.selectedRoom = ""; state.mediaFilter = "all"; switchMode("feed"); };
+    $$(".nav-tab[data-mode]").forEach((b) => (b.onclick = () => switchMode(b.dataset.mode)));
+    $$("[data-mob-mode]").forEach((b) => (b.onclick = () => switchMode(b.dataset.mobMode)));
+    $("#mobComposeBtn").onclick = openComposerModal;
+    $("#openComposerBtn").onclick = openComposerModal;
+    $("#bannerComposeBtn").onclick = openComposerModal;
+    $("#browseSheetBtn").onclick = openBrowseModal;
+
+    $("#toggleSearchBtn").onclick = () => {
+      if (!["feed", "forum", "pollqa"].includes(state.mode)) switchMode("feed");
+      const wrap = $("#searchBarWrap");
+      wrap.classList.toggle("hidden");
+      if (!wrap.classList.contains("hidden")) $("#searchInput").focus();
+    };
+    $("#clearSearchBtn").onclick = () => {
+      $("#searchInput").value = "";
+      state.searchQuery = "";
+      $("#searchBarWrap").classList.add("hidden");
+      loadPosts();
+    };
+    let sTimer;
+    $("#searchInput").oninput = (e) => {
+      clearTimeout(sTimer);
+      sTimer = setTimeout(() => {
+        state.searchQuery = e.target.value.trim();
+        loadPosts();
+      }, 220);
+    };
+
+    $("#themeCycleBtn").onclick = () => window.GATheme.openThemeModal();
+    $("#authStatusBtn").onclick = () => (state.user ? switchMode("settings") : openAuthModal());
+    $("#panicBtn").onclick = () => toggleCamouflage(true);
+    $("#restoreSanctuaryBtn").onclick = () => toggleCamouflage(false);
+
+    $$("[data-side-filter]").forEach((b) => {
+      b.onclick = () => {
+        state.selectedRoom = "";
+        state.mediaFilter = b.dataset.sideFilter;
+        switchMode("feed");
+      };
+    });
+    $("#sideNewRoomBtn").onclick = openNewRoomModal;
+    $("#sideLegalBtn").onclick = showLegalGuideModal;
+    $("#bannerLegalBtn").onclick = showLegalGuideModal;
+    $("#rightLegalBtn").onclick = showLegalGuideModal;
+    $("#openLegalFromSettingsBtn").onclick = showLegalGuideModal;
+    $("#sideEmergencyBtn").onclick = showEmergencyModal;
+    $("#rightEmergencyBtn").onclick = showEmergencyModal;
+    $("#openCrisisModalBtn").onclick = showEmergencyModal;
+    $("#sideHideBtn").onclick = () => toggleCamouflage(true);
+    $("#promoAiBtn").onclick = () => switchMode("ai");
+    $("#rightAiQuickBtn").onclick = () => switchMode("ai");
+    $("#aiOptionsBtn").onclick = openAiOptions;
+
+    $("#openConsentBtn").onclick = () => {
+      const lines = Array.isArray(state.meta?.consent_text)
+        ? state.meta.consent_text
+        : String(state.meta?.consent_text || "").split("\n").map((s) => s.trim()).filter(Boolean);
+      openInfoModal(
+        "Kullanıcı Sözleşmesi & Sıfır-Kimlik İlkesi",
+        lines.map((l) => `<p class="small">${escapeHtml(l)}</p>`).join("")
+      );
+    };
+
+    $("#sortSelect").onchange = (e) => {
+      state.sort = e.target.value;
+      loadPosts();
+    };
+    $("#commentSortSelect").onchange = (e) => {
+      state.commentSort = e.target.value;
+      refreshThreadView(true);
+    };
+    $("#backToFeedBtn").onclick = () => {
+      stopThreadPolling();
+      state.activePostId = null;
+      $("#threadView").classList.add("hidden");
+      $("#streamListView").classList.remove("hidden");
+      loadPosts();
+    };
+
+    // Modal close buttons & backdrop click
+    $$("[data-close-modal]").forEach((b) => {
+      b.onclick = () => $(`#${b.dataset.closeModal}`).classList.add("hidden");
+    });
+    $$(".modal").forEach((m) => {
+      m.addEventListener("click", (e) => {
+        if (e.target === m) m.classList.add("hidden");
+      });
+    });
+
+    // Auth tabs & forms
+    $$(".auth-tab").forEach((tab) => {
+      tab.onclick = () => {
+        $$(".auth-tab").forEach((t) => t.classList.toggle("active", t === tab));
+        const reg = tab.dataset.authmode === "register";
+        $("#registerForm").classList.toggle("hidden", !reg);
+        $("#loginForm").classList.toggle("hidden", reg);
+        $("#authFeedback").classList.add("hidden");
+      };
+    });
+    $("#registerForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            alias: $("#regAlias").value,
+            passcode: $("#regPass").value,
+            mood_tag: $("#regMood").value,
+            need_tag: $("#regNeed").value,
+            region_key: $("#regRegion").value,
+            province_name: $("#regProvince").value,
+            is_adult_confirmed: $("#regAdult").checked,
+            consent_accepted: $("#regConsent").checked,
+          }),
+        });
+        state.user = res.user;
+        $("#authModal").classList.add("hidden");
+        renderAuthState();
+        toast(`Hoş geldin, u/${res.user.alias}!`);
+        await loadPosts();
+      } catch (err) {
+        showFeedback($("#authFeedback"), err.message, false);
+      }
+    };
+    $("#loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ alias: $("#loginAlias").value, passcode: $("#loginPass").value }),
+        });
+        state.user = res.user;
+        $("#authModal").classList.add("hidden");
+        renderAuthState();
+        toast(`Tekrar hoş geldin, u/${res.user.alias}!`);
+        await loadPosts();
+      } catch (err) {
+        showFeedback($("#authFeedback"), err.message, false);
+      }
+    };
+
+    // Composer
+    $$(".format-btn").forEach((b) => (b.onclick = () => setComposerType(b.dataset.ptype)));
+    $("#postImageInput").onchange = async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const f of files) {
+        if (state.composerImages.length >= 3) break;
+        try {
+          const clean = await scrubAndCompressImageFile(f);
+          state.composerImages.push(clean);
+        } catch (err) {
+          toast(err.message);
+        }
+      }
+      e.target.value = "";
+      renderComposerImagePreviews();
+    };
+    $("#newPostForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const pollOpts = $$(".poll-opt-input").map((i) => i.value.trim()).filter(Boolean);
+      try {
+        const res = await api("/api/posts", {
+          method: "POST",
+          body: JSON.stringify({
+            room_slug: $("#postRoom").value,
+            post_type: state.composerType,
+            mood_tag: $("#postMood").value,
+            need_tag: $("#postNeed").value,
+            title: $("#postTitle").value,
+            content: $("#postContent").value,
+            images: state.composerImages,
+            images_sensitive: $("#postImagesSensitive").checked,
+            poll_options: pollOpts,
+            region_key: $("#postRegion").value,
+            province_name: $("#postProvince").value,
+          }),
+        });
+        $("#newPostForm").reset();
+        state.composerImages = [];
+        renderComposerImagePreviews();
+        $("#composerModal").classList.add("hidden");
+        toast("Paylaşımın yayınlandı.");
+        if (res.triage_level && res.triage_level !== "normal") showEmergencyModal();
+        switchMode("feed");
+      } catch (err) {
+        showFeedback($("#postFeedback"), err.message, false);
+      }
+    };
+
+    // New room
+    $("#newRoomForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/rooms", {
+          method: "POST",
+          body: JSON.stringify({
+            title: $("#roomTitleInput").value,
+            short: $("#roomShortInput").value,
+            default_topic: $("#roomTopicSelect").value,
+          }),
+        });
+        $("#newRoomForm").reset();
+        $("#roomModal").classList.add("hidden");
+        state.meta.rooms.push(res.room);
+        renderMetadataSelectors();
+        selectRoom(res.room.slug);
+        toast(`"${res.room.title}" odası açıldı.`);
+      } catch (err) {
+        showFeedback($("#roomFeedback"), err.message, false);
+      }
+    };
+
+    // Reply image & submit
+    $("#replyImageInput").onchange = async (e) => {
+      const f = (e.target.files || [])[0];
+      if (!f) return;
+      try {
+        state.replyImage = await scrubAndCompressImageFile(f, 820, 0.78);
+        renderReplyImagePreview();
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+    $("#threadReplyForm").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!state.user) return openAuthModal();
+      const inp = $("#threadReplyInput");
+      try {
+        await api(`/api/posts/${state.activePostId}/comments`, {
+          method: "POST",
+          body: JSON.stringify({
+            content: inp.value,
+            image_url: state.replyImage,
+            parent_id: state.replyToComment ? state.replyToComment.id : null,
+          }),
+        });
+        inp.value = "";
+        clearReplyImage();
+        state.replyToComment = null;
+        $("#replyingToBanner").classList.add("hidden");
+        $("#threadReplyFeedback").classList.add("hidden");
+        await refreshThreadView(false);
+      } catch (err) {
+        showFeedback($("#threadReplyFeedback"), err.message, false);
+      }
+    };
+
+    // AI composer (auto-resize + Enter send, Shift+Enter newline)
+    const aiInp = $("#aiInput");
+    aiInp.oninput = () => sizeTextarea(aiInp);
+    aiInp.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendAiMessage(aiInp.value);
+      }
+    };
+    $("#aiChatForm").onsubmit = (e) => {
+      e.preventDefault();
+      sendAiMessage(aiInp.value);
+    };
+
+    // DM composer
+    const dmInp = $("#dmInput");
+    dmInp.oninput = () => sizeTextarea(dmInp);
+    dmInp.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        $("#dmForm").requestSubmit();
+      }
+    };
+    $("#dmForm").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!state.selectedFriendId) return;
+      try {
+        await api(`/api/dm/${state.selectedFriendId}`, {
+          method: "POST",
+          body: JSON.stringify({ content: dmInp.value }),
+        });
+        dmInp.value = "";
+        sizeTextarea(dmInp);
+        $("#dmFeedback").classList.add("hidden");
+        await openDm(state.selectedFriendId);
+      } catch (err) {
+        showFeedback($("#dmFeedback"), err.message, false);
+      }
+    };
+    $("#unfriendBtn").onclick = async () => {
+      if (!state.selectedFriendId) return;
+      await api(`/api/friends/${state.selectedFriendId}`, { method: "DELETE" });
+      state.selectedFriendId = null;
+      $("#dmActions").classList.add("hidden");
+      $("#dmForm").classList.add("hidden");
+      loadFriends();
+      toast("Arkadaş listesinden çıkarıldı.");
+    };
+    $("#blockFriendBtn").onclick = async () => {
+      if (!state.selectedFriendId) return;
+      await api("/api/safety/block", { method: "POST", body: JSON.stringify({ target_id: state.selectedFriendId }) });
+      state.selectedFriendId = null;
+      $("#dmActions").classList.add("hidden");
+      $("#dmForm").classList.add("hidden");
+      loadFriends();
+      toast("Kullanıcı engellendi.");
+    };
+
+    // Lightbox buttons + swipe
+    $("#closeLightboxBtn").onclick = closeLightbox;
+    $("#lightboxPrevBtn").onclick = () => {
+      state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxImages.length) % state.lightboxImages.length;
+      updateLightboxDom();
+    };
+    $("#lightboxNextBtn").onclick = () => {
+      state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxImages.length;
+      updateLightboxDom();
+    };
+    let swipeX = null;
+    $("#lightboxStage").addEventListener("touchstart", (e) => { swipeX = e.touches[0]?.clientX ?? null; }, { passive: true });
+    $("#lightboxStage").addEventListener("touchend", (e) => {
+      if (swipeX == null || state.lightboxImages.length <= 1) return;
+      const dx = (e.changedTouches[0]?.clientX ?? swipeX) - swipeX;
+      if (dx > 50) $("#lightboxPrevBtn").click();
+      else if (dx < -50) $("#lightboxNextBtn").click();
+      swipeX = null;
+    }, { passive: true });
+
+    // ESC closes topmost overlay first, otherwise triggers Camouflage
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (!$("#lightboxModal").classList.contains("hidden")) { closeLightbox(); return; }
+      const openModal = $$(".modal").find((m) => !m.classList.contains("hidden"));
+      if (openModal) { openModal.classList.add("hidden"); return; }
+      toggleCamouflage(!state.isCamouflaged);
+    });
+
+    // Reset demo button
+    const resetBtn = $("#resetDemoBtn");
+    if (typeof window.guvenliAlanResetDemo === "function") {
+      resetBtn.classList.remove("hidden");
+      resetBtn.onclick = async () => {
+        window.guvenliAlanResetDemo();
+        state.guestAiMessages = [];
+        const boot = await api("/api/bootstrap");
+        state.meta = boot;
+        state.user = boot.user || null;
+        renderMetadataSelectors();
+        renderAuthState();
+        await loadPosts();
+        toast("Demo verileri sıfırlandı.");
+      };
+    }
+  }
+
+  async function init() {
+    hydrateStaticIcons();
+    window.GATheme.applyTheme(undefined, undefined, false);
+    loadSavedPosts();
+
+    if (typeof window.guvenliAlanStaticApi === "function") {
+      $("#demoModeFooter").textContent = "Statik güvenli mod · Veriler yalnızca cihazında (localStorage) tutulur";
+    }
+
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    state.meta = await api("/api/bootstrap");
+    state.user = state.meta.user || null;
+    renderMetadataSelectors();
+    renderAuthState();
+    bindEvents();
+    await loadPosts();
+    loadFriendsBadge();
+  }
+
+  init().catch((err) => console.error("Güvenli Alan init error:", err));
+})();
