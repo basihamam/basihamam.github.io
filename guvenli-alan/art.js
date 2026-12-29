@@ -58,7 +58,16 @@
     "hukuki-haklar": "scale",
     "aile-ici-siddet": "shield",
     "psikolojik-dayanisma": "moon",
-    "ekonomik-bagimsizlik": "bag",
+    "ekonomik-bagimsizlik": "sun",
+  };
+
+  const ROOM_TILE_MAP = {
+    genel: 0,
+    "icini-dok": 1,
+    "hukuki-haklar": 2,
+    "aile-ici-siddet": 3,
+    "psikolojik-dayanisma": 4,
+    "ekonomik-bagimsizlik": 5,
   };
 
   function icon(name, size = 19, cls = "") {
@@ -69,6 +78,22 @@
 
   function roomIcon(slug, size = 18) {
     return icon(ROOM_ICON_MAP[slug] || "hash", size);
+  }
+
+  function roomTileIndex(slug, fallbackIdx = 0) {
+    if (Object.prototype.hasOwnProperty.call(ROOM_TILE_MAP, slug)) {
+      return ROOM_TILE_MAP[slug];
+    }
+    return ((Number(fallbackIdx) || 0) % 6 + 6) % 6;
+  }
+
+  function roomTile(slug, size = 16, fallbackIdx = 0) {
+    const idx = roomTileIndex(slug, fallbackIdx);
+    return `<span class="room-tile t${idx}" aria-hidden="true">${roomIcon(slug, size)}</span>`;
+  }
+
+  function roomTagClass(slug, fallbackIdx = 0) {
+    return `t${roomTileIndex(slug, fallbackIdx)}`;
   }
 
   const animals = [
@@ -127,5 +152,5 @@
     return avatarSvg(avatarIndexForAlias(alias), size);
   }
 
-  window.GAArt = { icon, roomIcon, avatarSvg, avatarForAlias, avatarIndexForAlias, animals };
+  window.GAArt = { icon, roomIcon, roomTile, roomTileIndex, roomTagClass, avatarSvg, avatarForAlias, avatarIndexForAlias, animals };
 })();

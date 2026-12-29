@@ -39,14 +39,14 @@
         </button>
 
         <nav class="top-nav" aria-label="Topluluk Modları">
-          <button class="nav-tab active" data-mode="feed" type="button">Akış</button>
-          <button class="nav-tab" data-mode="forum" type="button">Forum</button>
-          <button class="nav-tab" data-mode="pollqa" type="button">Anket &amp; Soru</button>
-          <button class="nav-tab" data-mode="ai" type="button">AI</button>
+          <button class="nav-tab active" data-mode="feed" type="button"><span class="nav-ic" id="navIcFeed" aria-hidden="true"></span><span>Akış</span></button>
+          <button class="nav-tab" data-mode="forum" type="button"><span class="nav-ic" id="navIcForum" aria-hidden="true"></span><span>Forum</span></button>
+          <button class="nav-tab" data-mode="pollqa" type="button"><span class="nav-ic" id="navIcPoll" aria-hidden="true"></span><span>Anket &amp; Soru</span></button>
+          <button class="nav-tab" data-mode="ai" type="button"><span class="nav-ic" id="navIcAi" aria-hidden="true"></span><span>AI Rehber</span></button>
           <button class="nav-tab" data-mode="friends" type="button">
-            Mesajlar <span id="reqBadge" class="badge hidden">0</span>
+            <span class="nav-ic" id="navIcChat" aria-hidden="true"></span><span>Mesajlar</span> <span id="reqBadge" class="badge hidden">0</span>
           </button>
-          <button class="nav-tab" data-mode="settings" type="button">Ayarlar</button>
+          <button class="nav-tab" data-mode="settings" type="button"><span class="nav-ic" id="navIcSettings" aria-hidden="true"></span><span>Ayarlar</span></button>
         </nav>
 
         <div class="topbar-tools">
@@ -92,10 +92,10 @@
           <div class="stream-center">
             <!-- Stream List View -->
             <div id="streamListView">
-              <!-- Dreamy Valley Banner (Lavanta theme only) -->
+              <!-- Dreamy Sanctuary Banner (Lavanta theme only) -->
               <div class="lavanta-banner">
-                <h1>İçini güvenle bırakabileceğin yer</h1>
-                <p>Gerçek isim yok, IP kaydı yok, fotoğraflarda EXIF/GPS otomatik temizlenir. Sadece anlayış ve dayanışma.</p>
+                <h1>İyi ki buradasın.</h1>
+                <p>Gerçek isim yok, IP kaydı yok, EXIF/GPS otomatik temizlenir. Paylaş, dinle, birlikte güçlen.</p>
                 <div class="row-gap">
                   <button id="bannerComposeBtn" class="btn btn-primary solid-cta btn-sm" type="button">+ Konu aç</button>
                   <button id="bannerLegalBtn" class="btn btn-ghost btn-sm" type="button">6284 &amp; Haklar</button>
@@ -109,6 +109,7 @@
                 </button>
 
                 <label class="sort-select-wrap" aria-label="Sıralama">
+                  <span id="sortLeadIcon" class="sort-lead-ic" aria-hidden="true"></span>
                   <select id="sortSelect">
                     <option value="active">Son etkinlik</option>
                     <option value="recent">En yeni</option>
@@ -118,7 +119,7 @@
                   <span id="sortChevronIcon" aria-hidden="true"></span>
                 </label>
 
-                <button id="openComposerBtn" class="btn btn-primary btn-sm" type="button"><span>+<span class="hide-xs"> Konu</span> aç</span></button>
+                <button id="openComposerBtn" class="btn btn-primary btn-sm" type="button"><span>+ <span class="hide-xs">Konu aç</span><span class="show-xs">Konu</span></span></button>
               </div>
 
               <div id="searchBarWrap" class="inline-search-bar hidden">
@@ -183,9 +184,11 @@
           <aside class="sidebar-right" aria-label="Rehber ve Popüler Konular">
             <div class="guide-promo">
               <img src="./guide.svg" class="guide-star" alt="" />
-              <h3>AI İlk Yardım</h3>
-              <p>Kaygı anında nefes adımları, 6284 yasal yolları ve yargısız dinleme.</p>
-              <button class="btn btn-soft btn-sm" id="promoAiBtn" type="button" style="width:100%;">Konuşmaya başla</button>
+              <h3>AI Rehber</h3>
+              <p>Aklındakileri yaz.<br />İlk adımı birlikte<br />bulalım.</p>
+              <button class="btn btn-soft btn-sm" id="promoAiBtn" type="button" style="width:100%;">
+                <span id="promoAiIcon" aria-hidden="true"></span><span>Sohbete başla</span>
+              </button>
             </div>
 
             <div class="side-section" id="sadeAiLinkWrap">
@@ -194,11 +197,23 @@
             </div>
 
             <div class="side-section">
-              <div class="side-heading" style="padding-left:0;"><span>Popüler konular</span></div>
+              <div class="side-heading side-heading-with-ic" style="padding-left:0;">
+                <span id="popularTrendIcon" class="trend-ic" aria-hidden="true"></span>
+                <span>Popüler konular</span>
+              </div>
               <div id="popularTopicsList"></div>
             </div>
 
-            <div class="side-section stack-xs">
+            <button class="help-card" id="rightHelpCardBtn" type="button">
+              <span id="helpShieldIcon" class="help-shield-ic" aria-hidden="true"></span>
+              <span class="help-card-copy">
+                <strong>Destek hatları</strong>
+                <small>Acil yardım ve 6284</small>
+              </span>
+              <span id="helpArrowIcon" class="help-arrow-ic" aria-hidden="true"></span>
+            </button>
+
+            <div class="side-section stack-xs" id="sadeSafetyLinksWrap">
               <div class="side-heading" style="padding-left:0;"><span>Güvenlik &amp; Haklar</span></div>
               <button class="text-link" id="rightEmergencyBtn" type="button">Acil destek hatları (112 / 183)</button>
               <button class="text-link" id="rightLegalBtn" type="button">6284 &amp; ŞÖNİM başvuru adımları</button>

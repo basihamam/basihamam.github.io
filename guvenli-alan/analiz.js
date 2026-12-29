@@ -117,6 +117,11 @@
   }
 
   function hydrateIcons() {
+    $("#navIcMap").innerHTML = icon("map", 17);
+    $("#navIcCities").innerHTML = icon("list", 17);
+    $("#navIcCatalog").innerHTML = icon("grid", 17);
+    $("#navIcResearch").innerHTML = icon("poll", 17);
+
     $("#hdrBackIcon").innerHTML = icon("back", 15);
     $("#csvExportIconBtn").innerHTML = icon("download", 18);
     $("#panicBtn").innerHTML = icon("hide", 19);

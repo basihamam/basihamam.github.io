@@ -1,7 +1,7 @@
 /* Güvenli Alan — Community Sharing, EXIF-Safe Images & Calm Discussions Client
    Supports Sade / Lavanta × Siyah OLED / Açık, iOS Safari & Android Chrome PWA */
 (function () {
-  const { icon, roomIcon, avatarForAlias } = window.GAArt;
+  const { icon, roomIcon, roomTile, roomTagClass, avatarForAlias } = window.GAArt;
 
   const POST_TYPE_LABELS = {
     post: "Paylaşım",
@@ -11,9 +11,9 @@
   };
 
   const DEFAULT_REACTIONS = [
-    { key: "strength", label: "Güç Diliyorum", icon: "✦" },
-    { key: "same", label: "Yalnız Değilsin", icon: "◈" },
-    { key: "useful", label: "Faydalı Bilgi", icon: "✓" },
+    { key: "strength", label: "Güç Diliyorum", icon: "sparkles" },
+    { key: "same", label: "Yalnız Değilsin", icon: "heart" },
+    { key: "useful", label: "Faydalı Bilgi", icon: "check" },
   ];
 
   const SAVED_KEY = "guvenli_alan_saved_posts_v1";
@@ -179,10 +179,17 @@
 
   /* ================= HYDRATE ICONS ================= */
   function hydrateStaticIcons() {
+    $("#navIcFeed").innerHTML = icon("home", 18);
+    $("#navIcForum").innerHTML = icon("forum", 18);
+    $("#navIcPoll").innerHTML = icon("poll", 18);
+    $("#navIcAi").innerHTML = icon("ai", 18);
+    $("#navIcChat").innerHTML = icon("chat", 18);
+    $("#navIcSettings").innerHTML = icon("settings", 18);
+
     $("#hdrMapIcon").innerHTML = icon("map", 15);
     $("#toggleSearchBtn").innerHTML = icon("search", 19);
     $("#panicBtn").innerHTML = icon("hide", 19);
-    $("#sideAllBtn").innerHTML = `${icon("home", 18)}<span class="side-label">Tüm konular</span>`;
+    $("#sideAllBtn").innerHTML = `${icon("community", 18)}<span class="side-label">Tüm konular</span>`;
     $("#sideMediaBtn").innerHTML = `${icon("image", 18)}<span class="side-label">Görselli</span>`;
     $("#sideSavedBtn").innerHTML = `${icon("save", 18)}<span class="side-label">Kaydedilenler</span>`;
     $("#sideNewRoomBtn").innerHTML = icon("plus", 16);
@@ -191,10 +198,15 @@
     $("#sideEmergencyBtn").innerHTML = `${icon("phone", 18)}<span class="side-label">Acil hatlar</span>`;
     $("#sideHideBtn").innerHTML = `${icon("hide", 18)}<span class="side-label">Hızlı gizle</span>`;
     $("#browseChevronIcon").innerHTML = icon("down", 17);
+    $("#sortLeadIcon").innerHTML = icon("clock", 15);
     $("#sortChevronIcon").innerHTML = icon("down", 14);
     $("#searchIconInline").innerHTML = icon("search", 17);
     $("#clearSearchBtn").innerHTML = icon("close", 17);
     $("#replyAttachIcon").innerHTML = icon("image", 18);
+    $("#promoAiIcon").innerHTML = icon("ai", 16);
+    $("#popularTrendIcon").innerHTML = icon("trend", 16);
+    $("#helpShieldIcon").innerHTML = icon("shield", 22);
+    $("#helpArrowIcon").innerHTML = icon("next", 17);
     $("#rightAiQuickBtn").innerHTML = `${icon("ai", 18)}<span>AI ile konuş</span>`;
     $("#aiOptionsBtn").innerHTML = icon("more", 20);
     $("#aiSendBtn").innerHTML = icon("send", 20);
@@ -328,9 +340,9 @@
     });
 
     $("#desktopRoomsList").innerHTML = m.rooms
-      .map((r) => `
+      .map((r, i) => `
         <button class="side-item${state.selectedRoom === r.slug ? " active" : ""}" data-room-slug="${r.slug}" type="button">
-          ${roomIcon(r.slug, 17)}
+          ${roomTile(r.slug, 16, i)}
           <span class="side-label">${escapeHtml(r.title)}</span>
         </button>`)
       .join("");
@@ -540,6 +552,7 @@
 
   function renderReactionStrip(p) {
     const list = state.meta?.reaction_types || DEFAULT_REACTIONS;
+    const rxIconMap = { strength: "sparkles", same: "heart", useful: "check" };
     const counts = p.reactions || {};
     const mine = new Set(p.my_reactions || []);
     return `
@@ -547,7 +560,8 @@
         ${list.map((r) => {
           const c = counts[r.key] || 0;
           const active = mine.has(r.key);
-          return `<button type="button" class="rx-pill${active ? " active" : ""} react-btn" data-pid="${p.id}" data-rkey="${r.key}">${r.icon} ${escapeHtml(r.label)}${c > 0 ? ` <span class="num">${c}</span>` : ""}</button>`;
+          const icName = rxIconMap[r.key] || "heart";
+          return `<button type="button" class="rx-pill${active ? " active" : ""} react-btn" data-pid="${p.id}" data-rkey="${r.key}">${icon(icName, 14)} ${escapeHtml(r.label)}${c > 0 ? ` <span class="num">${c}</span>` : ""}</button>`;
         }).join("")}
       </div>`;
   }
@@ -654,17 +668,18 @@
       .map((p) => {
         const roomLabel = p.room_title || labelFor(state.meta.rooms, p.room_slug, "title");
         const color = catColorFor(p.need_tag);
+        const tagCls = roomTagClass(p.room_slug);
         const isSaved = state.savedPostIds.has(p.id);
         const typeLabel = POST_TYPE_LABELS[p.post_type] || "Paylaşım";
         const ago = timeAgo(p.created_at);
         return `
           <article class="post-card" data-post-id="${p.id}">
             <div class="post-head">
-              ${avatarForAlias(p.author_alias, 36)}
+              <span class="post-avatar-slot">${avatarForAlias(p.author_alias, 38)}</span>
               <div class="post-head-meta">
                 <span class="post-author">${escapeHtml(p.author_alias)}</span>
-                ${ago ? `<span>· ${ago}</span>` : ""}
-                <span class="post-cat" style="color:${color};">· ${escapeHtml(roomLabel)}</span>
+                ${ago ? `<span class="post-time">· ${ago}</span>` : ""}
+                <span class="post-cat tag-pill ${tagCls}" style="--cat-color:${color};"><span class="cat-dot-sep">· </span>${escapeHtml(roomLabel)}</span>
                 ${p.post_type !== "post" ? `<span class="pill tiny">${escapeHtml(typeLabel)}</span>` : ""}
                 ${p.crisis_flag ? `<span class="pill pill-warn">Hassas</span>` : ""}
               </div>
@@ -853,6 +868,7 @@
 
     if (!commentsOnly) {
       const color = catColorFor(p.need_tag);
+      const tagCls = roomTagClass(p.room_slug);
       const isSaved = state.savedPostIds.has(p.id);
       const ago = timeAgo(p.created_at);
       const head = $("#threadHead");
@@ -862,7 +878,7 @@
           <div class="post-head-meta">
             <span class="post-author">${escapeHtml(p.author_alias)}</span>
             ${ago ? `<span>· ${ago}</span>` : ""}
-            <span class="post-cat" style="color:${color};">· ${escapeHtml(p.room_title || p.room_slug)}</span>
+            <span class="post-cat tag-pill ${tagCls}" style="--cat-color:${color};"><span class="cat-dot-sep">· </span>${escapeHtml(p.room_title || p.room_slug)}</span>
           </div>
           <button class="icon-btn open-post-menu-btn" data-pid="${p.id}" type="button" aria-label="İşlemler">${icon("more", 18)}</button>
         </div>
@@ -1237,8 +1253,8 @@
     );
   }
   function openBrowseModal() {
-    const rooms = (state.meta?.rooms || []).map((r) => `
-      <button class="action-sheet-item" data-br-room="${r.slug}" type="button">${roomIcon(r.slug, 18)}<span>${escapeHtml(r.title)}</span></button>`).join("");
+    const rooms = (state.meta?.rooms || []).map((r, i) => `
+      <button class="action-sheet-item" data-br-room="${r.slug}" type="button">${roomTile(r.slug, 17, i)}<span>${escapeHtml(r.title)}</span></button>`).join("");
     $("#browseModalBody").innerHTML = `
       <button class="action-sheet-item" data-br-filter="all" type="button">${icon("home", 18)}<span>Tüm konular</span></button>
       <button class="action-sheet-item" data-br-filter="media" type="button">${icon("image", 18)}<span>Görselli konular</span></button>
@@ -1327,6 +1343,7 @@
     $("#openLegalFromSettingsBtn").onclick = showLegalGuideModal;
     $("#sideEmergencyBtn").onclick = showEmergencyModal;
     $("#rightEmergencyBtn").onclick = showEmergencyModal;
+    $("#rightHelpCardBtn").onclick = showEmergencyModal;
     $("#openCrisisModalBtn").onclick = showEmergencyModal;
     $("#sideHideBtn").onclick = () => toggleCamouflage(true);
     $("#promoAiBtn").onclick = () => switchMode("ai");
