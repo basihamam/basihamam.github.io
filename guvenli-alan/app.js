@@ -1,4 +1,4 @@
-/* GuvenliAlan — Minimal Trauma-Informed Dark Community Client */
+/* GüvenliAlan — Community Sharing, EXIF-Safe Pictures & Discussions Client (iOS Safari / Android Adapted) */
 
 const POST_TYPE_LABELS = {
   post: "Paylaşım",
@@ -7,21 +7,81 @@ const POST_TYPE_LABELS = {
   qa: "Soru / Çözüm",
 };
 
+const DEFAULT_REACTIONS = [
+  { key: "strength", label: "Güç Diliyorum", icon: "✦" },
+  { key: "same", label: "Yalnız Değilsin", icon: "◈" },
+  { key: "useful", label: "Faydalı Bilgi", icon: "✓" },
+];
+
+const THEME_ORDER = ["obsidian", "twilight", "oled"];
+const THEME_HEX = { obsidian: "#070b11", twilight: "#0c0f1d", oled: "#000000" };
+const THEME_KEY = "guvenli_alan_theme_v1";
+const SAVED_KEY = "guvenli_alan_saved_posts_v1";
+
 const state = {
   meta: null,
   user: null,
-  mode: "feed", // feed | forum | pollqa | ai | friends | insights
+  mode: "feed", // feed | forum | pollqa | ai | friends | settings
   selectedRoom: "",
   sort: "recent",
+  mediaFilter: "all", // all | media | saved
+  commentSort: "chrono", // chrono | helpful
   searchQuery: "",
   composerType: "post",
+  composerImages: [], // scrubbed data:image/... URIs (max 3)
+  replyImage: "", // scrubbed data:image/... URI (max 1)
+  unblurredPosts: new Set(),
+  savedPostIds: new Set(),
   activePostId: null,
+  activeThreadData: null,
   replyToComment: null,
   threadTimer: null,
   selectedFriendId: null,
+  lightboxImages: [],
+  lightboxIndex: 0,
   isCamouflaged: false,
   originalTitle: document.title,
 };
+
+function loadSavedPosts() {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY);
+    if (raw) state.savedPostIds = new Set(JSON.parse(raw).map(Number));
+  } catch {}
+}
+
+function toggleSavedPost(postId) {
+  const id = Number(postId);
+  if (state.savedPostIds.has(id)) state.savedPostIds.delete(id);
+  else state.savedPostIds.add(id);
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify([...state.savedPostIds]));
+  } catch {}
+  return state.savedPostIds.has(id);
+}
+
+function applyTheme(themeName) {
+  const t = THEME_ORDER.includes(themeName) ? themeName : "obsidian";
+  document.documentElement.setAttribute("data-theme", t);
+  const metaColor = document.getElementById("metaThemeColor");
+  if (metaColor) metaColor.setAttribute("content", THEME_HEX[t] || "#070b11");
+  try { localStorage.setItem(THEME_KEY, t); } catch {}
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.setTheme === t);
+  });
+}
+
+function initTheme() {
+  let saved = "obsidian";
+  try { saved = localStorage.getItem(THEME_KEY) || "obsidian"; } catch {}
+  applyTheme(saved);
+}
+
+function cycleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") || "obsidian";
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length];
+  applyTheme(next);
+}
 
 async function api(url, options = {}) {
   if (typeof window.guvenliAlanStaticApi === "function") {
@@ -54,6 +114,10 @@ function catColorFor(needKey) {
   return found ? found.color : "#3ec6ad";
 }
 
+function reactionMetaList() {
+  return state.meta?.reaction_types || DEFAULT_REACTIONS;
+}
+
 function avatarDotHtml(alias) {
   const palette = ["#3ec6ad", "#6ea8fe", "#a78bfa", "#e9b949", "#f28b82", "#5eead4"];
   let h = 0;
@@ -68,9 +132,157 @@ function labelFor(list, key, field = "label") {
 }
 
 function showFeedback(el, msg, isOk = true) {
+  if (!el) return;
   el.textContent = msg;
   el.className = `feedback ${isOk ? "ok" : "err"}`;
   el.classList.remove("hidden");
+}
+
+/* ================= PRIVACY-SAFE CLIENT-SIDE EXIF/GPS SCRUBBER ================= */
+function scrubAndCompressImageFile(file, maxEdge = 960, quality = 0.80) {
+  return new Promise((resolve, reject) => {
+    if (!file || !String(file.type || "").startsWith("image/")) {
+      reject(new Error("Lütfen geçerli bir görsel dosyası seç."));
+      return;
+    }
+    if (file.size > 18 * 1024 * 1024) {
+      reject(new Error("Görsel dosyası çok büyük (maksimum 18 MB)."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Görsel okunamadı."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Görsel biçimi çözümlenemedi."));
+      img.onload = () => {
+        let w = img.naturalWidth || img.width || 640;
+        let h = img.naturalHeight || img.height || 480;
+        if (w > maxEdge || h > maxEdge) {
+          const scale = maxEdge / Math.max(w, h);
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#0b1019";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        // Re-encoding via canvas strips 100% of EXIF GPS, camera model, and timestamp metadata
+        let out = canvas.toDataURL("image/webp", quality);
+        if (!out.startsWith("data:image/webp")) {
+          out = canvas.toDataURL("image/jpeg", quality);
+        }
+        if (out.length > 920_000) {
+          out = canvas.toDataURL("image/jpeg", 0.64);
+        }
+        resolve(out);
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ================= IN-APP ACTION SHEET (iOS Safari PWA safe replacement for prompt()) ================= */
+function askActionPrompt({ title, description, defaultValue = "", confirmLabel = "Gönder", requireInput = true }) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById("actionSheetModal");
+    const form = document.getElementById("actionSheetForm");
+    const inp = document.getElementById("actionSheetInput");
+    document.getElementById("actionSheetTitle").textContent = title;
+    document.getElementById("actionSheetDesc").textContent = description;
+    document.getElementById("confirmActionSheetBtn").textContent = confirmLabel;
+
+    if (requireInput) {
+      inp.classList.remove("hidden");
+      inp.value = defaultValue;
+    } else {
+      inp.classList.add("hidden");
+      inp.value = "";
+    }
+    modal.classList.remove("hidden");
+    if (requireInput) setTimeout(() => inp.focus(), 60);
+
+    const cleanup = (val) => {
+      modal.classList.add("hidden");
+      form.onsubmit = null;
+      resolve(val);
+    };
+    document.getElementById("closeActionSheetBtn").onclick = () => cleanup(null);
+    document.getElementById("cancelActionSheetBtn").onclick = () => cleanup(null);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      cleanup(requireInput ? inp.value.trim() : true);
+    };
+  });
+}
+
+/* ================= LIGHTBOX VIEWER ================= */
+function openLightbox(images, startIndex = 0) {
+  if (!images || !images.length) return;
+  state.lightboxImages = images;
+  state.lightboxIndex = Math.max(0, Math.min(startIndex, images.length - 1));
+  updateLightboxDom();
+  document.getElementById("lightboxModal").classList.remove("hidden");
+}
+
+function updateLightboxDom() {
+  const imgs = state.lightboxImages;
+  const idx = state.lightboxIndex;
+  document.getElementById("lightboxImg").src = imgs[idx] || "";
+  document.getElementById("lightboxCounter").textContent = `${idx + 1} / ${imgs.length}`;
+  document.getElementById("lightboxPrevBtn").classList.toggle("hidden", imgs.length <= 1);
+  document.getElementById("lightboxNextBtn").classList.toggle("hidden", imgs.length <= 1);
+}
+
+function closeLightbox() {
+  document.getElementById("lightboxModal").classList.add("hidden");
+  document.getElementById("lightboxImg").src = "";
+}
+
+function renderGalleryHtml(post) {
+  const imgs = Array.isArray(post.images) ? post.images.filter(Boolean) : [];
+  if (!imgs.length) return "";
+  const cols = Math.min(3, imgs.length);
+  const isBlurred = Boolean(post.images_sensitive) && !state.unblurredPosts.has(post.id);
+  const overlay = isBlurred
+    ? `<div class="sensitive-overlay">
+         <span class="pill pill-warn">Hassas Görsel</span>
+         <button type="button" class="btn btn-ghost btn-sm unblur-post-btn" data-pid="${post.id}">Görseli Göster</button>
+       </div>`
+    : "";
+
+  return `
+    <div class="post-gallery cols-${cols} ${isBlurred ? "is-blurred" : ""}" data-gallery-pid="${post.id}">
+      ${overlay}
+      ${imgs
+        .map(
+          (src, idx) => `
+          <button type="button" class="gallery-thumb-btn open-lightbox-btn" data-pid="${post.id}" data-idx="${idx}" aria-label="Görsel ${idx + 1}">
+            <img src="${escapeHtml(src)}" alt="Paylaşılan anonim görsel ${idx + 1}" loading="lazy" />
+          </button>`
+        )
+        .join("")}
+    </div>`;
+}
+
+function renderReactionButtonsHtml(p) {
+  const rMap = p.reactions || {};
+  const myList = new Set(p.my_reactions || []);
+  return reactionMetaList()
+    .map((rt) => {
+      const cnt = rMap[rt.key] || 0;
+      const active = myList.has(rt.key);
+      return `
+        <button class="act-btn react-btn ${active ? "voted" : ""}" data-pid="${p.id}" data-rkey="${rt.key}" type="button" title="${escapeHtml(rt.label)}">
+          <span>${rt.icon}</span>
+          <span>${escapeHtml(rt.label)}${cnt > 0 ? ` (${cnt})` : ""}</span>
+        </button>`;
+    })
+    .join("");
 }
 
 function populateRegionPair(regionSelect, provinceSelect, emptyLabel = "Paylaşmak istemiyorum") {
@@ -122,6 +334,7 @@ function renderMetadataSelectors() {
   });
 
   const fillOptions = (sel, items, valKey = "key", lblKey = "label") => {
+    if (!sel) return;
     sel.innerHTML = "";
     items.forEach((item) => {
       const o = document.createElement("option");
@@ -136,14 +349,10 @@ function renderMetadataSelectors() {
   fillOptions(document.getElementById("postNeed"), need_tags);
   fillOptions(document.getElementById("regMood"), mood_tags);
   fillOptions(document.getElementById("regNeed"), need_tags);
-  if (document.getElementById("contribTopic")) fillOptions(document.getElementById("contribTopic"), need_tags);
   fillOptions(document.getElementById("roomTopicSelect"), need_tags);
 
   populateRegionPair(document.getElementById("postRegion"), document.getElementById("postProvince"), "Paylaşmak istemiyorum");
   populateRegionPair(document.getElementById("regRegion"), document.getElementById("regProvince"), "Paylaşmak istemiyorum");
-  if (document.getElementById("contribRegion") && document.getElementById("contribProvince")) {
-    populateRegionPair(document.getElementById("contribRegion"), document.getElementById("contribProvince"), "Bölge seç...");
-  }
 
   const aiReg = document.getElementById("aiRegionSelect");
   aiReg.innerHTML = `<option value="">Bölge seçme</option>`;
@@ -165,14 +374,22 @@ function renderAuthState() {
     btn.textContent = "Giriş";
     btn.onclick = openAuthModal;
     moodBox.innerHTML = `
-      <p class="muted small">Anonim takma adla giriş yaparak modunu ve odak konunu güncelleyebilirsin.</p>
-      <button class="btn btn-primary btn-sm" type="button" onclick="openAuthModal()">Giriş / Katıl</button>
+      <p class="muted small">Anonim takma adla giriş yaparak modunu, fotoğraf paylaşımlarını ve özel sohbetlerini yönetebilirsin.</p>
+      <button class="btn btn-primary btn-sm" type="button" onclick="openAuthModal()">Anonim Giriş / Katıl</button>
     `;
     return;
   }
 
-  btn.textContent = `u/${state.user.alias} (Çıkış)`;
+  btn.textContent = `u/${state.user.alias}`;
+  btn.title = "Çıkış yapmak için dokun";
   btn.onclick = async () => {
+    const ok = await askActionPrompt({
+      title: `u/${state.user.alias} Oturumu`,
+      description: "Anonim oturumundan çıkış yapmak istiyor musun?",
+      confirmLabel: "Çıkış Yap",
+      requireInput: false,
+    });
+    if (!ok) return;
     await api("/api/auth/logout", { method: "POST" });
     state.user = null;
     state.selectedFriendId = null;
@@ -226,6 +443,7 @@ function switchMode(mode) {
   state.mode = mode;
   stopThreadPolling();
   document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  document.querySelectorAll("[data-mob-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mobMode === mode));
   document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
 
   if (mode === "feed" || mode === "forum" || mode === "pollqa") {
@@ -237,10 +455,6 @@ function switchMode(mode) {
     if (panel) panel.classList.add("active");
     if (mode === "ai") loadAiHistory();
     if (mode === "friends") loadFriends();
-    if (mode === "insights") {
-      loadAnalytics();
-      loadResearch();
-    }
   }
 }
 
@@ -256,22 +470,86 @@ function selectRoom(slug) {
   loadPosts();
 }
 
+function bindPostInteractionHandlers(container, postsById) {
+  container.querySelectorAll(".unblur-post-btn").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const pid = Number(btn.dataset.pid);
+      state.unblurredPosts.add(pid);
+      const gal = container.querySelector(`[data-gallery-pid="${pid}"]`);
+      if (gal) {
+        gal.classList.remove("is-blurred");
+        const ov = gal.querySelector(".sensitive-overlay");
+        if (ov) ov.remove();
+      }
+    };
+  });
+
+  container.querySelectorAll(".open-lightbox-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const pid = Number(btn.dataset.pid);
+      const p = postsById.get(pid);
+      if (!p) return;
+      if (p.images_sensitive && !state.unblurredPosts.has(pid)) {
+        state.unblurredPosts.add(pid);
+        loadPosts();
+        return;
+      }
+      openLightbox(p.images || [], Number(btn.dataset.idx || 0));
+    };
+  });
+
+  container.querySelectorAll(".react-btn").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!state.user) return openAuthModal();
+      const pid = Number(btn.dataset.pid);
+      const rkey = btn.dataset.rkey;
+      const res = await api(`/api/posts/${pid}/react`, {
+        method: "POST",
+        body: JSON.stringify({ reaction: rkey }),
+      });
+      const p = postsById.get(pid);
+      if (p) {
+        p.reactions = res.reactions;
+        p.my_reactions = res.my_reactions;
+      }
+      if (state.activePostId === pid) await refreshThreadView(false);
+      else await loadPosts();
+    };
+  });
+
+  container.querySelectorAll(".save-post-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const pid = Number(btn.dataset.id);
+      const saved = toggleSavedPost(pid);
+      btn.classList.toggle("voted", saved);
+      btn.textContent = saved ? "★ Kaydedildi" : "☆ Kaydet";
+      if (state.mediaFilter === "saved" && !saved) loadPosts();
+    };
+  });
+}
+
 async function loadPosts() {
   const params = new URLSearchParams();
   if (state.selectedRoom) params.set("room", state.selectedRoom);
   params.set("sort", state.sort);
   if (state.searchQuery) params.set("q", state.searchQuery);
   if (state.mode === "forum") params.set("type", "forum");
+  if (state.mediaFilter === "media") params.set("has_media", "1");
 
   const data = await api(`/api/posts?${params.toString()}`);
-  let posts = data.posts;
+  let posts = data.posts || [];
   if (state.mode === "pollqa") {
     posts = posts.filter((p) => p.post_type === "poll" || p.post_type === "qa");
   }
+  if (state.mediaFilter === "saved") {
+    posts = posts.filter((p) => state.savedPostIds.has(p.id));
+  }
 
+  const postsById = new Map(posts.map((p) => [p.id, p]));
   const feed = document.getElementById("postsFeed");
   if (!posts.length) {
-    feed.innerHTML = `<p class="muted" style="padding:20px 0;">Burada henüz paylaşım yok. İlk konuyu sen açabilirsin.</p>`;
+    feed.innerHTML = `<div class="card-elevated muted" style="text-align:center;padding:26px 16px;">Bu filtrede henüz paylaşım yok. İlk konuyu veya görseli sen paylaşabilirsin.</div>`;
     return;
   }
 
@@ -281,9 +559,11 @@ async function loadPosts() {
       const typeLabel = POST_TYPE_LABELS[p.post_type] || "Paylaşım";
       const isMe = state.user && state.user.id === p.author_id;
       const color = catColorFor(p.need_tag);
+      const isSaved = state.savedPostIds.has(p.id);
+      const imgCount = Array.isArray(p.images) ? p.images.length : 0;
       const pollPreview =
         p.post_type === "poll" && p.poll_options?.length
-          ? `<div class="muted small" style="margin-bottom:8px;">Anket · <span class="num">${p.poll_total_votes}</span> oy (${p.poll_options.length} seçenek)</div>`
+          ? `<div class="muted small" style="margin-bottom:8px;">📊 Anket · <span class="num">${p.poll_total_votes}</span> oy (${p.poll_options.length} seçenek)</div>`
           : "";
 
       return `
@@ -295,22 +575,27 @@ async function loadPosts() {
             <span>${escapeHtml(roomLabel)}</span>
             <span>·</span>
             <span>u/${escapeHtml(p.author_alias)}</span>
+            ${imgCount > 0 ? `<span class="pill tiny">📷 ${imgCount}</span>` : ""}
             ${p.crisis_flag ? `<span class="pill pill-warn">Hassas</span>` : ""}
           </div>
           <button class="post-title-btn open-thread-btn" data-id="${p.id}" type="button">${escapeHtml(p.title)}</button>
           <div class="post-excerpt">${escapeHtml(p.content)}</div>
+          ${renderGalleryHtml(p)}
           ${pollPreview}
           <div class="post-actions">
             <button class="act-btn ${p.i_supported ? "voted" : ""} support-btn" data-id="${p.id}" type="button">
               ▲ Yanındayım (${p.support_count})
             </button>
             <button class="act-btn open-thread-btn" data-id="${p.id}" type="button">
-              ${p.post_type === "forum" ? "Konuya Gir & Sohbet Et" : "Yanıtlar"} (${p.comment_count})
+              💬 ${p.post_type === "forum" ? "Tartışmaya Katıl" : "Tartışma"} (${p.comment_count})
+            </button>
+            ${renderReactionButtonsHtml(p)}
+            <button class="act-btn subtle save-post-btn ${isSaved ? "voted" : ""}" data-id="${p.id}" type="button">
+              ${isSaved ? "★ Kaydedildi" : "☆ Kaydet"}
             </button>
             ${
               !isMe
-                ? `<button class="act-btn friend-req-btn" data-uid="${p.author_id}" data-alias="${escapeHtml(p.author_alias)}" type="button">Arkadaş İsteği</button>
-                   <button class="act-btn block-btn" data-uid="${p.author_id}" type="button">Engelle</button>`
+                ? `<button class="act-btn subtle friend-req-btn" data-uid="${p.author_id}" data-alias="${escapeHtml(p.author_alias)}" type="button">+ Arkadaş</button>`
                 : ""
             }
           </div>
@@ -332,44 +617,40 @@ async function loadPosts() {
   });
 
   feed.querySelectorAll(".friend-req-btn").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!state.user) return openAuthModal();
-      const note = prompt(
-        `u/${btn.dataset.alias} için kısa bir tanışma notu bırak (gerçek adını yazma):`,
-        "Yazdıkların iyi geldi, istersen arkadaş olabiliriz."
-      );
-      if (note === null) return;
-      try {
-        const res = await api("/api/friends/request", {
-          method: "POST",
-          body: JSON.stringify({ target_id: Number(btn.dataset.uid), intro_note: note }),
-        });
-        alert(res.message);
-        await loadFriends();
-      } catch (err) {
-        alert(err.message);
-      }
-    };
+    btn.onclick = () => promptFriendRequest(Number(btn.dataset.uid), btn.dataset.alias);
   });
 
-  feed.querySelectorAll(".block-btn").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!state.user) return openAuthModal();
-      if (!confirm("Bu kullanıcıyı engellemek istediğine emin misin?")) return;
-      await api("/api/safety/block", {
-        method: "POST",
-        body: JSON.stringify({ target_id: Number(btn.dataset.uid) }),
-      });
-      await Promise.all([loadPosts(), loadFriends()]);
-    };
+  bindPostInteractionHandlers(feed, postsById);
+}
+
+async function promptFriendRequest(targetId, alias) {
+  if (!state.user) return openAuthModal();
+  const note = await askActionPrompt({
+    title: `u/${alias} İçin Arkadaşlık İsteği`,
+    description: "Karşılıklı onaylandığında özel sohbet (DM) açılır. Gerçek adını veya telefonunu yazma:",
+    defaultValue: "Paylaşımın çok iyi geldi, istersen konuşabiliriz.",
+    confirmLabel: "İstek Gönder",
   });
+  if (note === null) return;
+  try {
+    const res = await api("/api/friends/request", {
+      method: "POST",
+      body: JSON.stringify({ target_id: targetId, intro_note: note }),
+    });
+    openInfoModal("Arkadaşlık İsteği", `<p class="small">${escapeHtml(res.message)}</p>`);
+    await loadFriends();
+  } catch (err) {
+    openInfoModal("Uyarı", `<p class="small">${escapeHtml(err.message)}</p>`);
+  }
 }
 
 // ================= FOCUSED TOPIC / FORUM THREAD VIEW =================
 function closeThreadView(reload = true) {
   stopThreadPolling();
   state.activePostId = null;
+  state.activeThreadData = null;
   state.replyToComment = null;
+  clearReplyImage();
   document.getElementById("threadView").classList.add("hidden");
   document.getElementById("streamListView").classList.remove("hidden");
   if (reload) loadPosts();
@@ -378,15 +659,17 @@ function closeThreadView(reload = true) {
 async function openThreadView(postId) {
   state.activePostId = postId;
   state.replyToComment = null;
+  clearReplyImage();
   document.getElementById("replyingToBanner").classList.add("hidden");
   document.getElementById("streamListView").classList.add("hidden");
   document.getElementById("threadView").classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
   await refreshThreadView();
 
   stopThreadPolling();
   state.threadTimer = setInterval(() => {
     if (state.activePostId && !document.getElementById("threadView").classList.contains("hidden")) {
-      refreshThreadView(true);
+      refreshThreadView(true).catch(() => {});
     }
   }, 5000);
 }
@@ -394,15 +677,20 @@ async function openThreadView(postId) {
 async function refreshThreadView(commentsOnly = false) {
   if (!state.activePostId) return;
   const data = await api(`/api/posts/${state.activePostId}`);
+  state.activeThreadData = data;
   const p = data.post;
-  const comments = data.comments;
+  const comments = data.comments || [];
+  const postsById = new Map([[p.id, p]]);
 
   if (!commentsOnly) {
     const typeLabel = POST_TYPE_LABELS[p.post_type] || "Paylaşım";
     const roomLabel = p.room_name || labelFor(state.meta.rooms, p.room_slug, "name");
     const isMe = state.user && state.user.id === p.author_id;
-    document.getElementById("threadHead").innerHTML = `
+    const isSaved = state.savedPostIds.has(p.id);
+    const head = document.getElementById("threadHead");
+    head.innerHTML = `
       <div class="post-meta-line">
+        ${avatarDotHtml(p.author_alias)}
         <span class="type-label">${escapeHtml(typeLabel)}</span>
         <span>·</span>
         <span>${escapeHtml(roomLabel)}</span>
@@ -411,12 +699,15 @@ async function refreshThreadView(commentsOnly = false) {
       </div>
       <h2>${escapeHtml(p.title)}</h2>
       <div class="thread-body">${escapeHtml(p.content)}</div>
+      ${renderGalleryHtml(p)}
       <div class="post-actions">
         <button id="threadSupportBtn" class="act-btn ${p.i_supported ? "voted" : ""}" type="button">▲ Yanındayım (${p.support_count})</button>
+        ${renderReactionButtonsHtml(p)}
+        <button class="act-btn subtle save-post-btn ${isSaved ? "voted" : ""}" data-id="${p.id}" type="button">${isSaved ? "★ Kaydedildi" : "☆ Kaydet"}</button>
         ${
           !isMe
-            ? `<button id="threadFriendBtn" class="act-btn" type="button">Arkadaş İsteği</button>
-               <button id="threadReportBtn" class="act-btn" type="button">Bildir</button>`
+            ? `<button id="threadFriendBtn" class="act-btn subtle" type="button">+ Arkadaş İsteği</button>
+               <button id="threadReportBtn" class="act-btn subtle" type="button">Bildir</button>`
             : ""
         }
       </div>
@@ -431,32 +722,28 @@ async function refreshThreadView(commentsOnly = false) {
     };
 
     const tfb = document.getElementById("threadFriendBtn");
-    if (tfb) {
-      tfb.onclick = async () => {
-        if (!state.user) return openAuthModal();
-        const note = prompt(`u/${p.author_alias} için tanışma notu (gerçek adını yazma):`, "Konudaki paylaşımın çok iyi geldi, konuşmak ister misin?");
-        if (note === null) return;
-        const res = await api("/api/friends/request", {
-          method: "POST",
-          body: JSON.stringify({ target_id: p.author_id, intro_note: note }),
-        });
-        alert(res.message);
-      };
-    }
+    if (tfb) tfb.onclick = () => promptFriendRequest(p.author_id, p.author_alias);
 
     const trb = document.getElementById("threadReportBtn");
     if (trb) {
       trb.onclick = async () => {
         if (!state.user) return openAuthModal();
-        const reason = prompt("Bildirme nedenin?", "Rahatsız edici içerik");
+        const reason = await askActionPrompt({
+          title: "Paylaşımı Bildir",
+          description: "Bu paylaşımı bildirme nedenini kısaca yaz:",
+          defaultValue: "Topluluk kurallarına aykırı içerik",
+          confirmLabel: "Bildir",
+        });
         if (!reason) return;
         await api("/api/safety/report", {
           method: "POST",
           body: JSON.stringify({ target_type: "post", target_id: p.id, reason }),
         });
-        alert("Bildirimin kaydedildi.");
+        openInfoModal("Bildirim Alındı", `<p class="small">Bildirimin incelenmek üzere güvenli şekilde kaydedildi.</p>`);
       };
     }
+
+    bindPostInteractionHandlers(head, postsById);
   }
 
   renderThreadPoll(p);
@@ -482,7 +769,7 @@ function renderThreadPoll(p) {
             <span class="poll-fill" style="width:${pct}%"></span>
             <span class="poll-row-inner">
               <span>${escapeHtml(o.label)}</span>
-              <span class="muted small">${pct}% (${o.vote_count})</span>
+              <span class="muted small num">${pct}% (${o.vote_count})</span>
             </span>
           </button>`;
       })
@@ -504,30 +791,30 @@ function renderThreadPoll(p) {
 }
 
 function renderThreadComments(p, comments) {
-  document.getElementById("threadRepliesCount").textContent = `Konu Altı Sohbet (${comments.length})`;
+  document.getElementById("threadRepliesCount").textContent = `Tartışma & Yanıtlar (${comments.length})`;
   const list = document.getElementById("threadCommentsList");
   if (!comments.length) {
-    list.innerHTML = `<p class="muted small">Henüz kimse yazmadı. İlk mesajı sen yazabilirsin.</p>`;
+    list.innerHTML = `<p class="muted small">Henüz kimse yazmadı. İlk yanıtı veya görseli sen ekleyebilirsin.</p>`;
     return;
   }
 
   const ordered = [...comments];
-  if (p.post_type === "qa") {
+  if (state.commentSort === "helpful" || p.post_type === "qa") {
     ordered.sort((a, b) => (b.helpful_count - a.helpful_count) || (a.id - b.id));
   }
 
   list.innerHTML = ordered
     .map(
       (c) => `
-      <div class="forum-entry">
+      <div class="forum-entry" id="comment-entry-${c.id}">
         <div class="forum-entry-head">
-          <span><strong>#${c.entry_no} u/${escapeHtml(c.author_alias)}</strong></span>
+          <span class="row-gap">${avatarDotHtml(c.author_alias)} <strong>#${c.entry_no} u/${escapeHtml(c.author_alias)}</strong></span>
           <div class="row-gap">
             <button class="act-btn helpful-btn ${c.i_helpful ? "voted" : ""}" data-cid="${c.id}" type="button">
-              Faydalı (${c.helpful_count})
+              ✓ Faydalı (${c.helpful_count})
             </button>
             <button class="act-btn quote-reply-btn" data-cid="${c.id}" data-alias="${escapeHtml(c.author_alias)}" type="button">
-              Yanıtla
+              ↩ Yanıtla
             </button>
           </div>
         </div>
@@ -537,15 +824,26 @@ function renderThreadComments(p, comments) {
             : ""
         }
         <div class="forum-entry-body">${escapeHtml(c.content)}</div>
+        ${
+          c.image_url
+            ? `<div class="comment-img-wrap">
+                 <img src="${escapeHtml(c.image_url)}" alt="Yanıt görseli" class="comment-lightbox-img" loading="lazy" />
+               </div>`
+            : ""
+        }
       </div>`
     )
     .join("");
+
+  list.querySelectorAll(".comment-lightbox-img").forEach((img) => {
+    img.onclick = () => openLightbox([img.getAttribute("src")], 0);
+  });
 
   list.querySelectorAll(".helpful-btn").forEach((btn) => {
     btn.onclick = async () => {
       if (!state.user) return openAuthModal();
       const res = await api(`/api/comments/${btn.dataset.cid}/helpful`, { method: "POST" });
-      btn.textContent = `Faydalı (${res.helpful_count})`;
+      btn.textContent = `✓ Faydalı (${res.helpful_count})`;
       btn.classList.toggle("voted", res.i_helpful);
     };
   });
@@ -554,7 +852,7 @@ function renderThreadComments(p, comments) {
     btn.onclick = () => {
       state.replyToComment = { id: Number(btn.dataset.cid), alias: btn.dataset.alias };
       const banner = document.getElementById("replyingToBanner");
-      banner.innerHTML = `Yanıtlanan: u/${escapeHtml(btn.dataset.alias)} <button id="clearReplyTarget" class="act-btn" style="padding:0 4px;" type="button">×</button>`;
+      banner.innerHTML = `@u/${escapeHtml(btn.dataset.alias)} <button id="clearReplyTarget" class="act-btn" style="padding:0 6px;min-height:22px;" type="button">×</button>`;
       banner.classList.remove("hidden");
       document.getElementById("clearReplyTarget").onclick = () => {
         state.replyToComment = null;
@@ -563,6 +861,63 @@ function renderThreadComments(p, comments) {
       document.getElementById("threadReplyInput").focus();
     };
   });
+}
+
+// ================= COMPOSER & REPLY IMAGE STATE =================
+function renderComposerImagePreviews() {
+  const grid = document.getElementById("composerImagesPreview");
+  const sensWrap = document.getElementById("sensitiveImgToggleWrap");
+  if (!state.composerImages.length) {
+    grid.classList.add("hidden");
+    sensWrap.classList.add("hidden");
+    grid.innerHTML = "";
+    return;
+  }
+  grid.classList.remove("hidden");
+  sensWrap.classList.remove("hidden");
+  grid.innerHTML = state.composerImages
+    .map(
+      (uri, idx) => `
+      <div class="preview-tile">
+        <img src="${escapeHtml(uri)}" alt="Önizleme ${idx + 1}" />
+        <span class="exif-clean-tag">EXIF Temiz</span>
+        <button type="button" class="preview-remove-btn" data-rm-idx="${idx}" aria-label="Görseli kaldır">×</button>
+      </div>`
+    )
+    .join("");
+
+  grid.querySelectorAll("[data-rm-idx]").forEach((btn) => {
+    btn.onclick = () => {
+      state.composerImages.splice(Number(btn.dataset.rmIdx), 1);
+      renderComposerImagePreviews();
+    };
+  });
+}
+
+function clearReplyImage() {
+  state.replyImage = "";
+  const wrap = document.getElementById("replyImagePreviewWrap");
+  const inp = document.getElementById("replyImageInput");
+  if (wrap) {
+    wrap.classList.add("hidden");
+    wrap.innerHTML = "";
+  }
+  if (inp) inp.value = "";
+}
+
+function renderReplyImagePreview() {
+  const wrap = document.getElementById("replyImagePreviewWrap");
+  if (!state.replyImage) return clearReplyImage();
+  wrap.classList.remove("hidden");
+  wrap.innerHTML = `
+    <img src="${escapeHtml(state.replyImage)}" alt="Yanıt görseli önizleme" />
+    <div style="flex:1;" class="tiny">
+      <strong style="color:var(--accent);">Görsel hazır</strong>
+      <div class="muted">EXIF &amp; konum verisi otomatik temizlendi</div>
+    </div>
+    <button type="button" id="removeReplyImgBtn" class="icon-btn" style="width:28px;height:28px;font-size:0.95rem;" aria-label="Görseli kaldır">×</button>
+  `;
+  document.getElementById("removeReplyImgBtn").onclick = clearReplyImage;
 }
 
 // ================= AI ASSISTANT =================
@@ -597,13 +952,15 @@ async function loadAiHistory() {
 // ================= FRIENDS & DM =================
 async function loadFriends() {
   const badge = document.getElementById("reqBadge");
+  const mobBadge = document.getElementById("mobReqBadge");
   const fl = document.getElementById("friendsList");
   const il = document.getElementById("incomingList");
   const sl = document.getElementById("suggestionsList");
 
   if (!state.user) {
     badge.classList.add("hidden");
-    fl.innerHTML = `<p class="muted small">Giriş yaptıktan sonra arkadaşlarını ve mesajları görebilirsin.</p>`;
+    if (mobBadge) mobBadge.classList.add("hidden");
+    fl.innerHTML = `<p class="muted small">Giriş yaptıktan sonra arkadaşlarını ve özel mesajları görebilirsin.</p>`;
     il.innerHTML = "";
     sl.innerHTML = "";
     return;
@@ -613,8 +970,13 @@ async function loadFriends() {
   if (data.incoming.length > 0) {
     badge.textContent = data.incoming.length;
     badge.classList.remove("hidden");
+    if (mobBadge) {
+      mobBadge.textContent = data.incoming.length;
+      mobBadge.classList.remove("hidden");
+    }
   } else {
     badge.classList.add("hidden");
+    if (mobBadge) mobBadge.classList.add("hidden");
   }
 
   fl.innerHTML = data.friends.length
@@ -626,11 +988,11 @@ async function loadFriends() {
               <strong>u/${escapeHtml(f.alias)}</strong>
               <div class="muted small">${escapeHtml(labelFor(state.meta.mood_tags, f.mood_tag))}</div>
             </div>
-            <button class="btn btn-primary btn-sm open-dm-btn" data-id="${f.id}" type="button">Aç</button>
+            <button class="btn btn-primary btn-sm open-dm-btn" data-id="${f.id}" type="button">Sohbet</button>
           </div>`
         )
         .join("")
-    : `<p class="muted small">Henüz arkadaşın yok.</p>`;
+    : `<p class="muted small">Henüz karşılıklı arkadaşın yok.</p>`;
 
   il.innerHTML = data.incoming.length
     ? data.incoming
@@ -655,7 +1017,7 @@ async function loadFriends() {
           <div class="sub-card">
             <strong>u/${escapeHtml(s.alias)}</strong>
             <div class="muted small">${escapeHtml(labelFor(state.meta.mood_tags, s.mood_tag))}</div>
-            <button class="btn btn-ghost btn-sm send-sug-req-btn" style="margin-top:6px;" data-id="${s.id}" type="button">İstek Gönder</button>
+            <button class="btn btn-ghost btn-sm send-sug-req-btn" style="margin-top:6px;" data-id="${s.id}" data-alias="${escapeHtml(s.alias)}" type="button">İstek Gönder</button>
           </div>`
         )
         .join("")
@@ -674,14 +1036,7 @@ async function loadFriends() {
     };
   });
   sl.querySelectorAll(".send-sug-req-btn").forEach((b) => {
-    b.onclick = async () => {
-      const res = await api("/api/friends/request", {
-        method: "POST",
-        body: JSON.stringify({ target_id: Number(b.dataset.id), intro_note: "İstersen arkadaş olup konuşabiliriz." }),
-      });
-      alert(res.message);
-      await loadFriends();
-    };
+    b.onclick = () => promptFriendRequest(Number(b.dataset.id), b.dataset.alias);
   });
 }
 
@@ -698,79 +1053,6 @@ async function openDm(friendId) {
     ? data.messages.map((m) => `<div class="bubble ${m.sender_id === state.user.id ? "me" : "other"}">${escapeHtml(m.content)}</div>`).join("")
     : `<p class="muted small">Henüz mesaj yok.</p>`;
   log.scrollTop = log.scrollHeight;
-}
-
-// ================= ANALYTICS & RESEARCH =================
-async function loadAnalytics() {
-  const data = await api("/api/analytics/regional");
-  const regBox = document.getElementById("regionRankings");
-  const topBox = document.getElementById("topicDistribution");
-  const provBox = document.getElementById("provinceRankings");
-
-  const maxReg = data.regions.length ? data.regions[0].total : 1;
-  regBox.innerHTML = data.regions.length
-    ? data.regions
-        .map(
-          (r) => `
-          <div class="sub-card">
-            <div class="clean-header" style="margin-bottom:4px;">
-              <strong>#${r.rank} ${escapeHtml(r.region_name)}</strong>
-              <span class="small">${r.total} (%${r.share_pct})</span>
-            </div>
-            <div class="bar-track" style="margin-bottom:4px;">
-              <div class="bar-fill" style="width:${Math.max(5, Math.round((r.total / maxReg) * 100))}%"></div>
-            </div>
-            <div class="muted small">${r.top_topic ? escapeHtml(r.top_topic.topic_label) : "-"}</div>
-          </div>`
-        )
-        .join("")
-    : `<p class="muted small">Henüz veri yok.</p>`;
-
-  const maxTop = data.topic_totals.length ? data.topic_totals[0].total : 1;
-  topBox.innerHTML = data.topic_totals
-    .map(
-      (t) => `
-      <div class="bar-row">
-        <div class="clean-header small" style="margin-bottom:0;">
-          <span>${escapeHtml(t.topic_label)}</span>
-          <strong>${t.total} (%${t.share_pct})</strong>
-        </div>
-        <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, Math.round((t.total / maxTop) * 100))}%"></div></div>
-      </div>`
-    )
-    .join("");
-
-  provBox.innerHTML = data.provinces.length
-    ? data.provinces
-        .map(
-          (p) => `<div class="clean-header small" style="margin-bottom:2px;"><span>${escapeHtml(p.province_name)}</span><strong>${p.total}</strong></div>`
-        )
-        .join("")
-    : `<p class="muted small">Henüz il girişi yok.</p>`;
-}
-
-async function loadResearch() {
-  const data = await api("/api/research/summary");
-  document.getElementById("researchMetrics").innerHTML =
-    `<div class="row-gap"><span class="pill pill-accent">Ön: ${data.pre_count}</span><span class="pill pill-accent">Son: ${data.post_count}</span><span class="pill">Eşleşen: ${data.paired_count}</span></div>` +
-    data.comparisons
-      .map(
-        (c) => `
-        <div class="sub-card">
-          <div class="clean-header" style="margin-bottom:2px;">
-            <strong>${escapeHtml(c.label)}</strong>
-            <span class="pill ${c.delta >= 0 ? "pill-accent" : "pill-warn"}">${c.delta >= 0 ? "+" : ""}${c.delta}</span>
-          </div>
-          <div class="muted small">Ön: ${c.pre_mean}/5 · Son: ${c.post_mean}/5</div>
-        </div>`
-      )
-      .join("");
-
-  document.getElementById("researchNotes").innerHTML = data.recent_notes.length
-    ? data.recent_notes
-        .map((n) => `<div class="sub-card small"><span class="pill">${n.phase === "pre" ? "Ön" : "Son"}</span> ${escapeHtml(n.note)}</div>`)
-        .join("")
-    : `<p class="muted small">Henüz not yok.</p>`;
 }
 
 // ================= MODALS & CAMOUFLAGE =================
@@ -836,18 +1118,17 @@ function toggleCamouflage(enable) {
   state.isCamouflaged = enable;
   const sanctuary = document.getElementById("sanctuaryRoot");
   const camo = document.getElementById("camouflageView");
+  closeLightbox();
   if (enable) {
     sanctuary.classList.add("hidden");
     camo.classList.remove("hidden");
     camo.setAttribute("aria-hidden", "false");
     document.title = "Ev Usulü Süzme Mercimek Çorbası Tarifi";
-    try { window.history.replaceState({}, "", "/?tarif=mercimek-corbasi"); } catch {}
   } else {
     camo.classList.add("hidden");
     camo.setAttribute("aria-hidden", "true");
     sanctuary.classList.remove("hidden");
     document.title = state.originalTitle;
-    try { window.history.replaceState({}, "", "/"); } catch {}
   }
 }
 
@@ -862,6 +1143,18 @@ function bindEvents() {
     btn.onclick = () => switchMode(btn.dataset.mode);
   });
 
+  document.querySelectorAll("[data-mob-mode]").forEach((btn) => {
+    btn.onclick = () => switchMode(btn.dataset.mobMode);
+  });
+
+  const mobCompose = document.getElementById("mobComposeBtn");
+  if (mobCompose) mobCompose.onclick = openComposerModal;
+
+  document.getElementById("themeCycleBtn").onclick = cycleTheme;
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.onclick = () => applyTheme(btn.dataset.setTheme);
+  });
+
   document.querySelectorAll(".sort-link[data-sort]").forEach((btn) => {
     btn.onclick = () => {
       state.sort = btn.dataset.sort;
@@ -871,12 +1164,23 @@ function bindEvents() {
     };
   });
 
-  document.querySelectorAll(".sub-tab").forEach((btn) => {
+  document.querySelectorAll("[data-mediafilter]").forEach((btn) => {
     btn.onclick = () => {
-      document.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".subpanel").forEach((p) => p.classList.remove("active"));
+      state.mediaFilter = btn.dataset.mediafilter;
+      document.querySelectorAll("[data-mediafilter]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      document.getElementById(`subtab-${btn.dataset.subtab}`).classList.add("active");
+      loadPosts();
+    };
+  });
+
+  document.querySelectorAll("[data-csort]").forEach((btn) => {
+    btn.onclick = () => {
+      state.commentSort = btn.dataset.csort;
+      document.querySelectorAll("[data-csort]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (state.activeThreadData) {
+        renderThreadComments(state.activeThreadData.post, state.activeThreadData.comments || []);
+      }
     };
   });
 
@@ -886,10 +1190,48 @@ function bindEvents() {
     searchDebounce = setTimeout(() => {
       state.searchQuery = e.target.value.trim();
       loadPosts();
-    }, 220);
+    }, 200);
   };
 
   document.getElementById("backToFeedBtn").onclick = () => closeThreadView(true);
+
+  // Composer Multi-Image Upload with EXIF Stripping
+  document.getElementById("postImageInput").onchange = async (e) => {
+    const fb = document.getElementById("postFeedback");
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    const slots = 3 - state.composerImages.length;
+    if (slots <= 0) {
+      showFeedback(fb, "Bir paylaşıma en fazla 3 görsel ekleyebilirsin.", false);
+      return;
+    }
+    try {
+      for (const f of files.slice(0, slots)) {
+        const cleanUri = await scrubAndCompressImageFile(f);
+        state.composerImages.push(cleanUri);
+      }
+      fb.classList.add("hidden");
+      renderComposerImagePreviews();
+    } catch (err) {
+      showFeedback(fb, err.message, false);
+    }
+  };
+
+  // Discussion Reply Image Upload with EXIF Stripping
+  document.getElementById("replyImageInput").onchange = async (e) => {
+    const fb = document.getElementById("threadReplyFeedback");
+    const file = (e.target.files || [])[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      state.replyImage = await scrubAndCompressImageFile(file, 880, 0.78);
+      fb.classList.add("hidden");
+      renderReplyImagePreview();
+    } catch (err) {
+      showFeedback(fb, err.message, false);
+    }
+  };
 
   document.getElementById("threadReplyForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -897,15 +1239,22 @@ function bindEvents() {
     if (!state.activePostId) return;
     const input = document.getElementById("threadReplyInput");
     const fb = document.getElementById("threadReplyFeedback");
+    const txt = input.value.trim();
+    if (!txt && !state.replyImage) {
+      showFeedback(fb, "Yanıt metni yaz veya bir görsel seç.", false);
+      return;
+    }
     try {
       await api(`/api/posts/${state.activePostId}/comments`, {
         method: "POST",
         body: JSON.stringify({
-          content: input.value,
+          content: txt,
+          image_url: state.replyImage || "",
           parent_id: state.replyToComment ? state.replyToComment.id : null,
         }),
       });
       input.value = "";
+      clearReplyImage();
       state.replyToComment = null;
       document.getElementById("replyingToBanner").classList.add("hidden");
       fb.classList.add("hidden");
@@ -950,12 +1299,32 @@ function bindEvents() {
     }
   };
 
+  // Lightbox events
+  document.getElementById("closeLightboxBtn").onclick = closeLightbox;
+  document.getElementById("lightboxStage").onclick = (e) => {
+    if (e.target.id === "lightboxStage") closeLightbox();
+  };
+  document.getElementById("lightboxPrevBtn").onclick = (e) => {
+    e.stopPropagation();
+    state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxImages.length) % state.lightboxImages.length;
+    updateLightboxDom();
+  };
+  document.getElementById("lightboxNextBtn").onclick = (e) => {
+    e.stopPropagation();
+    state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxImages.length;
+    updateLightboxDom();
+  };
+
   document.getElementById("panicBtn").onclick = () => toggleCamouflage(true);
   document.getElementById("restoreSanctuaryBtn").onclick = () => toggleCamouflage(false);
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (!document.getElementById("authModal").classList.contains("hidden")) {
+      if (!document.getElementById("lightboxModal").classList.contains("hidden")) {
+        closeLightbox();
+      } else if (!document.getElementById("actionSheetModal").classList.contains("hidden")) {
+        document.getElementById("actionSheetModal").classList.add("hidden");
+      } else if (!document.getElementById("authModal").classList.contains("hidden")) {
         document.getElementById("authModal").classList.add("hidden");
       } else if (!document.getElementById("composerModal").classList.contains("hidden")) {
         document.getElementById("composerModal").classList.add("hidden");
@@ -1017,7 +1386,7 @@ function bindEvents() {
       state.user = res.user;
       document.getElementById("authModal").classList.add("hidden");
       renderAuthState();
-      await Promise.all([loadPosts(), loadFriends(), loadAiHistory(), loadAnalytics()]);
+      await Promise.all([loadPosts(), loadFriends(), loadAiHistory()]);
     } catch (err) {
       showFeedback(fb, err.message, false);
     }
@@ -1060,6 +1429,8 @@ function bindEvents() {
           need_tag: document.getElementById("postNeed").value,
           title: document.getElementById("postTitle").value,
           content: document.getElementById("postContent").value,
+          images: state.composerImages,
+          images_sensitive: document.getElementById("postImagesSensitive").checked,
           poll_options: pollOptions,
           region_key: document.getElementById("postRegion").value,
           province_name: document.getElementById("postProvince").value,
@@ -1067,11 +1438,17 @@ function bindEvents() {
       });
       document.getElementById("postTitle").value = "";
       document.getElementById("postContent").value = "";
+      document.getElementById("postImagesSensitive").checked = false;
+      state.composerImages = [];
+      renderComposerImagePreviews();
       document.querySelectorAll(".poll-opt-input").forEach((i) => (i.value = ""));
       fb.classList.add("hidden");
       document.getElementById("composerModal").classList.add("hidden");
       if (res.triage_level !== "normal") {
-        alert("Paylaşımın eklendi. Acil bir durumda 112, Alo 183 veya KADES üzerinden 7/24 destek alabilirsin.");
+        openInfoModal(
+          "Yanındayız — Resmî Destek Kanalları",
+          `<p class="small">Paylaşımın eklendi. Acil bir risk hissediyorsan <strong>112</strong>, <strong>Alo 183</strong> veya <strong>KADES</strong> üzerinden 7/24 ücretsiz destek alabilirsin.</p>`
+        );
       }
       await loadPosts();
       if (state.composerType === "forum" || state.composerType === "poll") {
@@ -1108,7 +1485,7 @@ function bindEvents() {
       });
       const crisisCard = document.getElementById("aiCrisisCard");
       if (res.triage_level === "urgent_danger") {
-        crisisCard.innerHTML = `<strong>ACİL DURUM:</strong> Tehlikedeysen hemen <strong>112</strong> veya <strong>Alo 183</strong>'ü ara ya da <strong>KADES</strong> uygulamasını kullan. Ekranı gizlemek için <strong>ESC</strong>'ye basabilirsin.`;
+        crisisCard.innerHTML = `<strong>ACİL DURUM:</strong> Tehlikedeysen hemen <strong>112</strong> veya <strong>Alo 183</strong>'ü ara ya da <strong>KADES</strong> uygulamasını kullan. Ekranı gizlemek için <strong>Gizlen</strong> butonuna dokunabilirsin.`;
         crisisCard.classList.remove("hidden");
       } else {
         crisisCard.classList.add("hidden");
@@ -1143,7 +1520,13 @@ function bindEvents() {
 
   document.getElementById("unfriendBtn").onclick = async () => {
     if (!state.selectedFriendId) return;
-    if (!confirm("Arkadaşlığı sonlandırmak istiyor musun?")) return;
+    const ok = await askActionPrompt({
+      title: "Arkadaşlığı Sonlandır",
+      description: "Karşılıklı arkadaşlığı ve özel mesaj erişimini kapatmak istiyor musun?",
+      confirmLabel: "Sonlandır",
+      requireInput: false,
+    });
+    if (!ok) return;
     await api(`/api/friends/${state.selectedFriendId}`, { method: "DELETE" });
     state.selectedFriendId = null;
     document.getElementById("dmActions").classList.add("hidden");
@@ -1154,7 +1537,13 @@ function bindEvents() {
 
   document.getElementById("blockFriendBtn").onclick = async () => {
     if (!state.selectedFriendId) return;
-    if (!confirm("Bu kullanıcıyı engellemek istediğine emin misin?")) return;
+    const ok = await askActionPrompt({
+      title: "Kullanıcıyı Engelle",
+      description: "Bu kullanıcıyı engellediğinde paylaşımlarınızı ve mesajlarınızı bir daha göremez.",
+      confirmLabel: "Engelle",
+      requireInput: false,
+    });
+    if (!ok) return;
     await api("/api/safety/block", {
       method: "POST",
       body: JSON.stringify({ target_id: state.selectedFriendId }),
@@ -1166,55 +1555,17 @@ function bindEvents() {
     await Promise.all([loadFriends(), loadPosts()]);
   };
 
-  const contribForm = document.getElementById("contributeForm");
-  if (contribForm) {
-    contribForm.onsubmit = async (e) => {
-      e.preventDefault();
-      await api("/api/analytics/contribute", {
-        method: "POST",
-        body: JSON.stringify({
-          region_key: document.getElementById("contribRegion").value,
-          province_name: document.getElementById("contribProvince").value,
-          topic_key: document.getElementById("contribTopic").value,
-        }),
-      });
-      document.getElementById("contribMsg").textContent = "Anonim katkı eklendi.";
-      await loadAnalytics();
-    };
-  }
-
-  const surveyForm = document.getElementById("surveyForm");
-  if (surveyForm) {
-    surveyForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const fb = document.getElementById("surveyFeedback");
-      try {
-        await api("/api/research/survey", {
-          method: "POST",
-          body: JSON.stringify({
-            anonymous_code: document.getElementById("surveyCode").value,
-            phase: document.getElementById("surveyPhase").value,
-            safety_score: Number(document.getElementById("qSafety").value),
-            help_seeking_score: Number(document.getElementById("qHelp").value),
-            legal_awareness_score: Number(document.getElementById("qLegal").value),
-            emotional_relief_score: Number(document.getElementById("qRelief").value),
-            feedback_note: document.getElementById("surveyNote").value,
-          }),
-        });
-        document.getElementById("surveyNote").value = "";
-        showFeedback(fb, "Kaydedildi.", true);
-        await loadResearch();
-      } catch (err) {
-        showFeedback(fb, err.message, false);
-      }
-    };
-  }
-
   const resetBtn = document.getElementById("resetDemoBtn");
   if (resetBtn && typeof window.guvenliAlanResetDemo === "function") {
     resetBtn.classList.remove("hidden");
     resetBtn.onclick = async () => {
-      if (!confirm("Tarayıcındaki örnek demo verisi başlangıç durumuna sıfırlansın mı?")) return;
+      const ok = await askActionPrompt({
+        title: "Demo Veriyi Sıfırla",
+        description: "Tarayıcındaki örnek demo verisi başlangıç durumuna sıfırlansın mı?",
+        confirmLabel: "Sıfırla",
+        requireInput: false,
+      });
+      if (!ok) return;
       window.guvenliAlanResetDemo();
       state.user = null;
       renderAuthState();
@@ -1223,27 +1574,26 @@ function bindEvents() {
   }
 }
 
+function registerPwaServiceWorker() {
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+}
+
 async function init() {
+  initTheme();
+  loadSavedPosts();
   state.meta = await api("/api/bootstrap");
   state.user = state.meta.user;
   const demoTag = document.getElementById("demoModeFooter");
   if (demoTag && typeof window.guvenliAlanStaticApi === "function") {
-    demoTag.textContent = "Statik demo modu · Veriler yalnızca bu tarayıcıda (localStorage) tutulur";
+    demoTag.textContent = "Statik güvenli mod · Veriler yalnızca cihazında (localStorage) tutulur";
   }
   renderMetadataSelectors();
   renderAuthState();
   bindEvents();
-  const tasks = [loadPosts(), loadAiHistory(), loadFriends()];
-  if (document.getElementById("regionRankings")) tasks.push(loadAnalytics());
-  if (document.getElementById("researchMetrics")) tasks.push(loadResearch());
-  await Promise.all(tasks);
+  registerPwaServiceWorker();
+  await Promise.all([loadPosts(), loadAiHistory(), loadFriends()]);
 }
 
-document.addEventListener("click", (e) => {
-  const csvLink = e.target.closest("[data-csv-export]");
-  if (csvLink && typeof window.guvenliAlanDownloadCsv === "function") {
-    e.preventDefault();
-    window.guvenliAlanDownloadCsv(csvLink.dataset.csvExport);
-  }
-});
 init().catch((err) => console.error("Init error:", err));

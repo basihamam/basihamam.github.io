@@ -1,33 +1,47 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-theme="obsidian">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
-  <title>GuvenliAlan — Türkiye Haritası, Şehir Analizi &amp; Sorun Kataloğu</title>
+  <meta name="theme-color" content="#070b11" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GüvenliAlan Harita" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>GüvenliAlan — 81 İl Türkiye Haritası, Şehir Analizi &amp; Sorun Kataloğu</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div id="sanctuaryRoot">
+  <div id="sanctuaryRoot" class="app-shell">
     <!-- ================= TOP NAVIGATION ================= -->
     <header class="topbar">
       <div class="topbar-inner">
         <a href="./analiz.html" class="brand">
           <span class="brand-dot" aria-hidden="true"></span>
-          <span>GuvenliAlan</span>
-          <span class="brand-sub">Harita &amp; Analiz</span>
+          <span>GüvenliAlan</span>
+          <span class="brand-sub">Harita &amp; Katalog</span>
         </a>
 
-        <nav class="top-modes" aria-label="Analiz Görünümleri">
+        <nav class="top-modes desktop-modes" aria-label="Analiz Görünümleri">
           <button class="mode-btn active" data-view="map" type="button">Türkiye Haritası</button>
-          <button class="mode-btn" data-view="cities" type="button">Şehir Kataloğu (81 İl)</button>
+          <button class="mode-btn" data-view="cities" type="button">81 İl Kataloğu</button>
           <button class="mode-btn" data-view="catalog" type="button">Sorun Kataloğu</button>
           <button class="mode-btn" data-view="research" type="button">Araştırma (Ön/Son)</button>
         </nav>
 
         <div class="topbar-actions">
-          <a href="./index.html" class="app-switch-link" title="Paylaşım ve dayanışma topluluğuna dön">← Paylaşım Alanı</a>
-          <a href="#export-analytics" data-csv-export="analytics" class="btn btn-ghost btn-sm">CSV İndir</a>
+          <a href="./index.html" class="app-switch-link" title="Anonim paylaşım, görsel ve tartışma topluluğuna geç">
+            <span aria-hidden="true">←</span>
+            <span class="hide-xs">Paylaşım &amp; Tartışma Alanı</span>
+            <span class="show-xs">Paylaşım</span>
+          </a>
+          <button id="themeCycleBtn" class="btn btn-ghost btn-sm" type="button" title="Görünüm temasını değiştir">Tema</button>
+          <a href="/api/analytics/export.csv" data-csv-export="analytics" class="btn btn-ghost btn-sm hide-xs">CSV İndir</a>
           <button id="panicBtn" class="btn btn-panic btn-sm" type="button" title="Hemen gizlen (ESC)">Gizlen</button>
         </div>
       </div>
@@ -35,8 +49,11 @@
 
     <main class="container-wide">
       <div class="calm-strip">
-        <span><strong>Anonim Analiz Notu:</strong> Buradaki veriler kullanıcı profilinden, IP adresinden ve gönderilerden tamamen kopuktur. Başlangıç değerleri örnek (temsili) demo verisidir; eklediğiniz gönüllü kayıtlar anında haritaya yansır.</span>
-        <button id="resetDemoBtn" class="sort-link hidden" type="button">Demo Veriyi Sıfırla</button>
+        <span><strong>81 İl Anonim İhtiyaç Analizi:</strong> Veriler kullanıcı profilinden, IP adresinden ve paylaşımlardan tamamen kopuktur. Haritadaki her ile dokunarak o ilin tüm sorun dağılımını ve kataloğunu inceleyebilirsin.</span>
+        <div class="row-gap">
+          <a href="/api/analytics/export.csv" data-csv-export="analytics" class="sort-link accent show-xs">CSV İndir</a>
+          <button id="resetDemoBtn" class="sort-link hidden" type="button">Demo Veriyi Sıfırla</button>
+        </div>
       </div>
 
       <!-- KPI STRIP -->
@@ -47,9 +64,9 @@
           <span class="kpi-sub" id="kpiTotalSub">Yükleniyor...</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Veri Bulunan İl</span>
+          <span class="kpi-label">Harita İl Kapsamı</span>
           <span class="kpi-value" id="kpiCoverage">— / 81</span>
-          <span class="kpi-sub" id="kpiCoverageSub">İl bazlı dağılım</span>
+          <span class="kpi-sub" id="kpiCoverageSub">81 ilin tamamında analiz</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">En Yoğun Bölge</span>
@@ -66,13 +83,18 @@
       <!-- VIEW 1: INTERACTIVE 81-PROVINCE MAP + CITY INSPECTOR -->
       <section id="view-map" class="panel active">
         <div class="filter-toolbar">
-          <div class="filter-row" id="mapTopicFilters"></div>
+          <div class="filter-row horiz-scroll-mobile" id="mapTopicFilters"></div>
           <div class="clean-header" style="margin-bottom:0;">
-            <div class="filter-row" id="mapRegionFilters"></div>
-            <label class="inline-check-label tiny muted" style="cursor:pointer;">
-              <input id="toggleLabelsChk" type="checkbox" checked style="width:auto;" />
-              İl adlarını göster
-            </label>
+            <div class="filter-row horiz-scroll-mobile" id="mapRegionFilters"></div>
+            <div class="row-gap">
+              <select id="quickJumpCitySelect" class="compact-select" aria-label="Hızlı İl Seç">
+                <option value="">Hızlı İl Seç (01–81)...</option>
+              </select>
+              <label class="inline-check-label tiny muted" style="cursor:pointer;">
+                <input id="toggleLabelsChk" type="checkbox" checked style="width:auto;" />
+                <span>İl adları</span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -80,11 +102,24 @@
           <div class="map-stage">
             <div class="clean-header" style="margin-bottom:10px;">
               <div>
-                <h2 style="margin-bottom:2px;">81 İl İnteraktif İhtiyaç Haritası</h2>
-                <p class="tiny muted" style="margin-bottom:0;">Herhangi bir ilin üzerine gel veya tıklayarak ayrıntılı sorun dağılımını aç.</p>
+                <h2 style="margin-bottom:2px;">81 İl İnteraktif Sorun &amp; İhtiyaç Haritası</h2>
+                <p class="tiny muted" style="margin-bottom:0;">İlin üzerine dokunarak/tıklayarak tüm sorun kategorilerini incele; yakınlaştırmak için sağ üst butonları kullan.</p>
+              </div>
+              <div class="map-zoom-controls" role="group" aria-label="Harita Yakınlaştırma">
+                <button id="mapZoomInBtn" class="icon-btn" type="button" title="Yakınlaştır">+</button>
+                <button id="mapZoomOutBtn" class="icon-btn" type="button" title="Uzaklaştır">−</button>
+                <button id="mapZoomResetBtn" class="btn btn-ghost btn-sm" type="button" title="Haritayı Sıfırla">Sıfırla</button>
               </div>
             </div>
+
             <div id="turkeyMapContainer" class="map-svg-wrap"></div>
+
+            <!-- Touch-friendly selected city bar on mobile -->
+            <div id="mobileCityBanner" class="mobile-city-banner hidden">
+              <div id="mobileCityBannerText" class="small"></div>
+              <button id="scrollToInspectorBtn" class="btn btn-primary btn-sm" type="button">İl Detayı ↓</button>
+            </div>
+
             <div id="mapLegend" class="map-legend"></div>
           </div>
 
@@ -97,7 +132,7 @@
             <div id="regionRankings" class="region-grid"></div>
           </div>
           <div class="card-elevated">
-            <h3 style="margin-bottom:12px;">Türkiye Geneli Sorun Dağılımı</h3>
+            <h3 style="margin-bottom:12px;">Türkiye Geneli Sorun Kataloğu Dağılımı</h3>
             <div id="topicDistribution" class="stack-sm"></div>
           </div>
         </div>
@@ -107,13 +142,13 @@
       <section id="view-cities" class="panel">
         <div class="clean-header">
           <div>
-            <h2>Şehir Kataloğu (81 İl)</h2>
+            <h2>81 İl Sorun Kataloğu &amp; Şehir Karşılaştırması</h2>
             <p class="muted small" id="cityCatalogCount">81 il yükleniyor...</p>
           </div>
         </div>
 
         <div class="catalog-controls">
-          <input id="citySearchInput" type="search" placeholder="İl adı, plaka (örn. 34) veya bölge ara..." />
+          <input id="citySearchInput" type="search" placeholder="İl adı, plaka (örn. 34) veya bölge ara..." enterkeyhint="search" />
           <select id="cityRegionSelect"></select>
           <select id="cityTopicSelect"></select>
           <select id="citySortSelect">
@@ -123,34 +158,38 @@
           </select>
           <label class="inline-check-label tiny muted" style="white-space:nowrap;cursor:pointer;">
             <input id="onlyWithDataChk" type="checkbox" style="width:auto;" />
-            Sadece verisi olanlar
+            <span>Sadece kayıtlı iller</span>
           </label>
         </div>
 
-        <div class="table-wrap">
+        <!-- Desktop Table -->
+        <div class="table-wrap hide-mobile-cards">
           <table class="city-table">
             <thead>
               <tr>
                 <th>Plaka</th>
                 <th>İl</th>
                 <th>Bölge</th>
-                <th>Kayıt</th>
+                <th>Toplam</th>
                 <th>Baskın Sorun</th>
-                <th>Dağılım</th>
-                <th style="text-align:right;">İşlem</th>
+                <th>5 Kategori Dağılımı</th>
+                <th style="text-align:right;">İncele</th>
               </tr>
             </thead>
             <tbody id="cityCatalogBody"></tbody>
           </table>
         </div>
+
+        <!-- Mobile Native Cards for 81 Cities (iPhone / Android) -->
+        <div id="cityCatalogMobileCards" class="city-mobile-grid show-mobile-cards"></div>
       </section>
 
       <!-- VIEW 3: PROBLEM CATALOGUE -->
       <section id="view-catalog" class="panel">
         <div class="clean-header">
           <div>
-            <h2>Sorun Kataloğu &amp; Başvuru Rehberi</h2>
-            <p class="muted small">Her sorun kategorisinin sık görülen örnekleri, ilk adımları, resmî kanalları ve öne çıkan illeri.</p>
+            <h2>Sorun Kataloğu &amp; Çözüm Rehberi</h2>
+            <p class="muted small">Her sorun kategorisinin sık görülen belirtileri, ilk adımları, resmî başvuru kanalları ve en yoğun görüldüğü şehirler.</p>
           </div>
         </div>
         <div id="problemCatalogGrid" class="problem-grid"></div>
@@ -163,10 +202,10 @@
             <h2>TÜBİTAK 2204-A Ön-Test / Son-Test Etkililik Ölçümü</h2>
             <p class="muted small">Anonim çalışma koduyla toplanan güvenlik algısı, yardım arama niyeti ve hak farkındalığı karşılaştırması.</p>
           </div>
-          <a href="#export-research" data-csv-export="research" class="btn btn-ghost btn-sm">Anket CSV İndir</a>
+          <a href="/api/research/export.csv" data-csv-export="research" class="btn btn-ghost btn-sm">Anket CSV İndir</a>
         </div>
 
-        <div class="kpi-grid" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+        <div class="kpi-grid kpi-grid-3">
           <div class="kpi-card">
             <span class="kpi-label">Ön-Test Katılımı</span>
             <span class="kpi-value" id="resPreCount">—</span>
@@ -204,16 +243,16 @@
             </label>
             <div class="split-2">
               <label>Dijital güvenlik hissi (1-5)
-                <input id="qSafety" type="number" min="1" max="5" value="4" required />
+                <input id="qSafety" type="number" min="1" max="5" value="4" inputmode="numeric" required />
               </label>
               <label>Yardım arama cesareti (1-5)
-                <input id="qHelp" type="number" min="1" max="5" value="4" required />
+                <input id="qHelp" type="number" min="1" max="5" value="4" inputmode="numeric" required />
               </label>
               <label>Yasal hak farkındalığı (1-5)
-                <input id="qLegal" type="number" min="1" max="5" value="4" required />
+                <input id="qLegal" type="number" min="1" max="5" value="4" inputmode="numeric" required />
               </label>
               <label>Duygusal rahatlama (1-5)
-                <input id="qRelief" type="number" min="1" max="5" value="4" required />
+                <input id="qRelief" type="number" min="1" max="5" value="4" inputmode="numeric" required />
               </label>
             </div>
             <label>Görüşün (isteğe bağlı)
@@ -227,12 +266,36 @@
     </main>
 
     <footer class="site-footer site-footer-wide">
-      <span>Harita verisi: dnomak/svg-turkiye-haritasi (MIT) · Sıfır IP &amp; sıfır profil bağlantısı</span>
+      <span>Harita verisi: dnomak/svg-turkiye-haritasi (MIT) · 81 il tam kapsam · Sıfır IP &amp; sıfır profil bağı</span>
       <span id="demoModeFooter">Yerel güvenli sunucu modu</span>
     </footer>
+
+    <!-- ================= MOBILE BOTTOM NAVIGATION (iOS Safari & Android) ================= -->
+    <nav class="mobile-bottom-nav" aria-label="Analiz Mobil Alt Menü">
+      <button class="mob-nav-btn active" data-mob-view="map" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">◉</span>
+        <span>Harita</span>
+      </button>
+      <button class="mob-nav-btn" data-mob-view="cities" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">▤</span>
+        <span>81 İl</span>
+      </button>
+      <button class="mob-nav-btn" data-mob-view="catalog" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">❖</span>
+        <span>Katalog</span>
+      </button>
+      <button class="mob-nav-btn" data-mob-view="research" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">📊</span>
+        <span>Ölçek</span>
+      </button>
+      <a class="mob-nav-btn" href="./index.html" id="mobBackToCommunityLink">
+        <span class="mob-nav-ico" aria-hidden="true">←</span>
+        <span>Paylaşım</span>
+      </a>
+    </nav>
   </div>
 
-  <!-- Floating Map Tooltip -->
+  <!-- Floating Map Tooltip (Desktop fine pointer only) -->
   <div id="mapTooltip" class="map-tooltip hidden" role="tooltip"></div>
 
   <!-- ======================== CAMOUFLAGE MODE ======================== -->

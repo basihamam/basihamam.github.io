@@ -1,23 +1,33 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-theme="obsidian">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
-  <title>GuvenliAlan — Anonim Dayanışma Alanı</title>
+  <meta name="theme-color" content="#070b11" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GüvenliAlan" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>GüvenliAlan — Anonim Paylaşım, Görsel &amp; Dayanışma Alanı</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div id="sanctuaryRoot">
+  <div id="sanctuaryRoot" class="app-shell">
     <!-- ================= TOP NAVIGATION ================= -->
     <header class="topbar topbar-narrow">
       <div class="topbar-inner">
         <button id="brandHomeBtn" class="brand" type="button">
           <span class="brand-dot" aria-hidden="true"></span>
-          <span>GuvenliAlan</span>
+          <span>GüvenliAlan</span>
+          <span class="brand-sub">Paylaşım &amp; Tartışma</span>
         </button>
 
-        <nav class="top-modes" aria-label="Topluluk Modları">
+        <nav class="top-modes desktop-modes" aria-label="Topluluk Modları">
           <button class="mode-btn active" data-mode="feed" type="button">Akış</button>
           <button class="mode-btn" data-mode="forum" type="button">Konular</button>
           <button class="mode-btn" data-mode="pollqa" type="button">Anket &amp; Soru</button>
@@ -29,8 +39,13 @@
         </nav>
 
         <div class="topbar-actions">
-          <a href="./analiz.html" class="app-switch-link" title="Ayrı Harita, Şehir Analizi ve Sorun Kataloğu uygulaması">Harita &amp; Analiz ↗</a>
-          <button id="openComposerBtn" class="btn btn-primary btn-sm" type="button">+ Yaz</button>
+          <a href="./analiz.html" class="app-switch-link" title="Ayrı 81 İl Türkiye Haritası ve Sorun Kataloğu uygulaması">
+            <span aria-hidden="true">◉</span>
+            <span class="hide-xs">81 İl Harita &amp; Katalog ↗</span>
+            <span class="show-xs">Harita ↗</span>
+          </a>
+          <button id="themeCycleBtn" class="btn btn-ghost btn-sm" type="button" title="Görünüm temasını değiştir">Tema</button>
+          <button id="openComposerBtn" class="btn btn-primary btn-sm hide-mobile-nav" type="button">+ Yaz</button>
           <button id="authStatusBtn" class="btn btn-ghost btn-sm" type="button">Giriş</button>
           <button id="panicBtn" class="btn btn-panic btn-sm" type="button" title="Hemen gizlen (ESC)">Gizlen</button>
         </div>
@@ -40,7 +55,7 @@
     <!-- ================= CALM SINGLE-COLUMN COMMUNITY ================= -->
     <main class="container">
       <div class="calm-strip">
-        <span><strong>Anonim &amp; sade alan.</strong> Takipçi yok, IP kaydı yok, küfür ve yargılama yok.</span>
+        <span><strong>Anonim &amp; güvenli alan.</strong> Takipçi yok, IP kaydı yok, fotoğraflarda EXIF/GPS otomatik silinir.</span>
         <div class="row-gap">
           <button id="quickLegalStripBtn" class="sort-link accent" type="button">6284 &amp; Haklar</button>
           <button id="quickEmergencyStripBtn" class="sort-link" type="button">Acil Hatlar</button>
@@ -51,14 +66,22 @@
       <section id="panel-stream" class="panel active">
         <div id="streamListView">
           <div class="stream-controls">
-            <div class="room-strip" id="roomsStrip"></div>
+            <div class="room-strip" id="roomsStrip" role="tablist" aria-label="Odalar"></div>
+
             <div class="sub-controls">
-              <input id="searchInput" class="search-minimal" type="search" maxlength="100" placeholder="Konu, dert veya kelime ara..." aria-label="Ara" />
-              <div class="sort-links">
+              <div class="search-wrap">
+                <input id="searchInput" class="search-minimal" type="search" maxlength="100" placeholder="Konu, dert, oda veya kelime ara..." aria-label="Ara" enterkeyhint="search" />
+              </div>
+
+              <div class="sort-links" role="group" aria-label="Filtre ve Sıralama">
+                <button class="filter-chip active" data-mediafilter="all" type="button">Tümü</button>
+                <button class="filter-chip" data-mediafilter="media" type="button">Görselli</button>
+                <button class="filter-chip" data-mediafilter="saved" type="button">Kaydedilenler</button>
+                <span class="divider-dot" aria-hidden="true">·</span>
                 <button class="sort-link active" data-sort="recent" type="button">Yeni</button>
                 <button class="sort-link" data-sort="top" type="button">Öne Çıkan</button>
                 <button class="sort-link" data-sort="match" type="button">Duygu Uyumu</button>
-                <button id="openNewRoomBtn" class="sort-link accent" type="button">+ Oda Aç</button>
+                <button id="openNewRoomBtn" class="sort-link accent" type="button">+ Oda</button>
               </div>
             </div>
           </div>
@@ -69,8 +92,11 @@
         <!-- Focused Topic / Forum Thread Detail View -->
         <div id="threadView" class="hidden">
           <div class="thread-topbar">
-            <button id="backToFeedBtn" class="btn btn-ghost btn-sm" type="button">← Listeye Dön</button>
-            <span class="muted small" id="threadLiveHint">Konu içi sohbet açık</span>
+            <button id="backToFeedBtn" class="btn btn-ghost btn-sm" type="button">← Akışa Dön</button>
+            <div class="row-gap">
+              <span class="live-pulse-dot" aria-hidden="true"></span>
+              <span class="muted small" id="threadLiveHint">Canlı tartışma açık</span>
+            </div>
           </div>
 
           <article id="threadHead" class="thread-head"></article>
@@ -78,15 +104,29 @@
 
           <div class="thread-chat-section">
             <div class="thread-chat-header">
-              <strong id="threadRepliesCount">Sohbet &amp; Yanıtlar</strong>
-              <span id="replyingToBanner" class="replying-pill hidden"></span>
+              <div class="row-gap">
+                <strong id="threadRepliesCount">Tartışma &amp; Yanıtlar</strong>
+                <span id="replyingToBanner" class="replying-pill hidden"></span>
+              </div>
+              <div class="sort-links" role="group" aria-label="Yanıt Sıralaması">
+                <button class="sort-link active" data-csort="chrono" type="button">Kronolojik</button>
+                <button class="sort-link" data-csort="helpful" type="button">En Faydalı</button>
+              </div>
             </div>
 
             <div id="threadCommentsList" class="thread-comments"></div>
 
-            <form id="threadReplyForm" class="thread-reply-form">
-              <input id="threadReplyInput" type="text" maxlength="2000" placeholder="Bu konuya düşünceni veya desteğini yaz..." required />
-              <button type="submit" class="btn btn-primary btn-sm">Gönder</button>
+            <form id="threadReplyForm" class="thread-reply-box">
+              <div id="replyImagePreviewWrap" class="reply-img-preview hidden"></div>
+              <div class="thread-reply-row">
+                <label class="btn btn-ghost btn-sm reply-attach-btn" title="Görsel ekle (EXIF/konum izi otomatik temizlenir)">
+                  <input id="replyImageInput" type="file" accept="image/*" class="sr-only-file" />
+                  <span aria-hidden="true">📷</span>
+                  <span class="hide-xs">Görsel</span>
+                </label>
+                <input id="threadReplyInput" type="text" maxlength="2000" placeholder="Düşünceni, deneyimini veya desteğini yaz..." enterkeyhint="send" />
+                <button type="submit" class="btn btn-primary btn-sm">Gönder</button>
+              </div>
             </form>
             <div id="threadReplyFeedback" class="feedback hidden"></div>
           </div>
@@ -117,12 +157,12 @@
         <div id="aiCrisisCard" class="crisis-alert hidden"></div>
 
         <form id="aiChatForm" class="chat-input-row">
-          <input id="aiInput" type="text" maxlength="2500" placeholder="İçinden geçenleri veya sormak istediğini yaz..." required />
+          <input id="aiInput" type="text" maxlength="2500" placeholder="İçinden geçenleri veya sormak istediğini yaz..." enterkeyhint="send" required />
           <button type="submit" class="btn btn-primary">Gönder</button>
         </form>
         <div class="optional-inline">
           <label class="inline-check-label muted small">
-            İsteğe bağlı analiz katkısı (hesabına bağlanmaz):
+            <span>İsteğe bağlı analiz katkısı (hesabına bağlanmaz):</span>
             <select id="aiRegionSelect">
               <option value="">Bölge seçme</option>
             </select>
@@ -149,7 +189,7 @@
             <div class="clean-header">
               <div>
                 <h3 id="dmTitle">Özel Sohbet</h3>
-                <p id="dmSub" class="muted small">Soldan karşılıklı arkadaş olduğun bir kişiyi seç.</p>
+                <p id="dmSub" class="muted small">Karşılıklı arkadaş olduğun bir kişiyi seç.</p>
               </div>
               <div id="dmActions" class="row-gap hidden">
                 <button id="unfriendBtn" class="btn btn-ghost btn-sm" type="button">Çıkar</button>
@@ -158,7 +198,7 @@
             </div>
             <div id="dmLog" class="chat-log"></div>
             <form id="dmForm" class="chat-input-row hidden">
-              <input id="dmInput" type="text" maxlength="2000" placeholder="Mesajını yaz..." required />
+              <input id="dmInput" type="text" maxlength="2000" placeholder="Mesajını yaz..." enterkeyhint="send" required />
               <button type="submit" class="btn btn-primary btn-sm">Gönder</button>
             </form>
             <div id="dmFeedback" class="feedback hidden"></div>
@@ -166,24 +206,45 @@
         </div>
       </section>
 
-      <!-- PANEL 4: LIGHTWEIGHT SETTINGS & BRIDGE TO MAP APP -->
+      <!-- PANEL 4: SETTINGS, THEME & PORTAL BRIDGE -->
       <section id="panel-settings" class="panel">
         <div class="stack-md">
+          <div class="bridge-card">
+            <div>
+              <span class="pill pill-accent" style="margin-bottom:6px;">Ayrı Analiz &amp; Katalog Portalı</span>
+              <h3 style="margin-bottom:4px;">81 İl Türkiye Haritası, Şehir Analizi &amp; Sorun Kataloğu</h3>
+              <p class="muted small" style="margin-bottom:0;">81 ilin tamamındaki anonim sorun dağılımını interaktif harita üzerinde yakınlaştırarak incelemek, şehir kataloğunda karşılaştırmak ve ön/son-test verilerine bakmak için ayrı uygulamayı aç.</p>
+            </div>
+            <a href="./analiz.html" class="btn btn-primary">Harita &amp; Katalog'u Aç ↗</a>
+          </div>
+
+          <div class="card-elevated">
+            <h3 style="margin-bottom:8px;">Görünüm Teması &amp; Göz Konforu</h3>
+            <p class="muted small">Gece okuma rahatlığı, OLED telefon ekranları ve düşük bilişsel yük için sakin renk paleti seç.</p>
+            <div class="theme-picker-grid" id="themePickerGrid">
+              <button type="button" class="theme-option-btn active" data-set-theme="obsidian">
+                <span class="theme-swatch swatch-obsidian"></span>
+                <span><strong>Gece Sığınağı</strong><small class="muted">Derin obsidyen &amp; turkuaz</small></span>
+              </button>
+              <button type="button" class="theme-option-btn" data-set-theme="twilight">
+                <span class="theme-swatch swatch-twilight"></span>
+                <span><strong>Alacakaranlık</strong><small class="muted">Yumuşak çivit &amp; lavanta</small></span>
+              </button>
+              <button type="button" class="theme-option-btn" data-set-theme="oled">
+                <span class="theme-swatch swatch-oled"></span>
+                <span><strong>Saf OLED Siyah</strong><small class="muted">iPhone / Android pil dostu</small></span>
+              </button>
+            </div>
+          </div>
+
           <div class="card-elevated">
             <h3 style="margin-bottom:8px;">Duygu Modum &amp; Odak Konum</h3>
             <div id="moodPanelContent" class="stack-sm"></div>
           </div>
 
-          <div class="bridge-card">
-            <div>
-              <h3 style="margin-bottom:4px;">Türkiye Haritası, Şehir Analizi &amp; Sorun Kataloğu</h3>
-              <p class="muted small" style="margin-bottom:0;">81 ilin anonim sorun yoğunluğunu harita üzerinde incelemek, şehir kataloğunda aramak ve ön/son-test verilerine bakmak için ayrı analiz uygulamasını aç.</p>
-            </div>
-            <a href="./analiz.html" class="btn btn-primary btn-sm">Harita &amp; Analiz'i Aç ↗</a>
-          </div>
-
           <div class="card-elevated">
-            <h3 style="margin-bottom:8px;">Güvenlik, İlkeler &amp; Acil Kanallar</h3>
+            <h3 style="margin-bottom:8px;">Güvenlik, Mobil Uygulama &amp; Acil Kanallar</h3>
+            <p class="muted small">iPhone Safari'de <strong>Paylaş → Ana Ekrana Ekle</strong> veya Android Chrome'da <strong>Uygulamayı Yükle</strong> seçeneğiyle tam ekran kullanabilirsin.</p>
             <div class="row-gap">
               <button id="openConsentBtn" class="btn btn-ghost btn-sm" type="button">Sözleşme &amp; Gizlilik İlkesi</button>
               <button id="openCrisisModalBtn" class="btn btn-ghost btn-sm" type="button">Resmî Acil Hatlar</button>
@@ -195,14 +256,43 @@
     </main>
 
     <footer class="site-footer">
-      <span>Sıfır IP · Sıfır takipçi · ESC ile hızlı gizlenme</span>
+      <span>Sıfır IP · Otomatik EXIF/GPS temizliği · ESC ile hızlı gizlenme</span>
       <span id="demoModeFooter">Yerel güvenli sunucu modu</span>
     </footer>
+
+    <!-- ================= MOBILE BOTTOM NAVIGATION (iOS Safari & Android) ================= -->
+    <nav class="mobile-bottom-nav" aria-label="Mobil Alt Menü">
+      <button class="mob-nav-btn active" data-mob-mode="feed" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">⌂</span>
+        <span>Akış</span>
+      </button>
+      <button class="mob-nav-btn" data-mob-mode="forum" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">☰</span>
+        <span>Konular</span>
+      </button>
+      <button id="mobComposeBtn" class="mob-nav-fab" type="button" aria-label="Yeni Paylaşım Yaz">
+        <span>+ Yaz</span>
+      </button>
+      <button class="mob-nav-btn" data-mob-mode="ai" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">✦</span>
+        <span>AI Rehber</span>
+      </button>
+      <button class="mob-nav-btn" data-mob-mode="friends" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">✉</span>
+        <span>DM</span>
+        <span id="mobReqBadge" class="mob-badge hidden">0</span>
+      </button>
+      <button class="mob-nav-btn" data-mob-mode="settings" type="button">
+        <span class="mob-nav-ico" aria-hidden="true">⚙</span>
+        <span>Menü</span>
+      </button>
+    </nav>
   </div>
 
   <!-- ======================== COMPOSER MODAL ======================== -->
   <div id="composerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="composerTitle">
     <div class="modal-card">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="clean-header">
         <h3 id="composerTitle">Yeni Paylaşım</h3>
         <button id="closeComposerModal" class="icon-btn" type="button" aria-label="Kapat">×</button>
@@ -229,9 +319,28 @@
           <input id="postTitle" type="text" maxlength="120" placeholder="Kısa, anlaşılır bir başlık yaz..." required />
         </label>
 
-        <label>İçerik (Gerçek isim veya adres yazma)
-          <textarea id="postContent" rows="4" maxlength="4000" placeholder="Konuyu veya düşündüklerini paylaş..." required></textarea>
+        <label>İçerik (Gerçek isim, telefon veya açık adres yazma)
+          <textarea id="postContent" rows="4" maxlength="4000" placeholder="Yaşadığın durumu, soruyu veya düşündüklerini paylaş..." required></textarea>
         </label>
+
+        <!-- PRIVACY-SAFE IMAGE UPLOADER -->
+        <div class="image-upload-box">
+          <div class="clean-header" style="margin-bottom:6px;">
+            <div>
+              <strong class="small">Görsel Ekle (İsteğe bağlı · En fazla 3 fotoğraf)</strong>
+              <div class="tiny muted">Cihazında yeniden işlenir; kamera/EXIF ve GPS konum izleri %100 silinir.</div>
+            </div>
+            <label class="btn btn-ghost btn-sm upload-trigger-btn">
+              <input id="postImageInput" type="file" accept="image/*" multiple class="sr-only-file" />
+              <span>📷 Fotoğraf Seç</span>
+            </label>
+          </div>
+          <div id="composerImagesPreview" class="upload-preview-grid hidden"></div>
+          <label id="sensitiveImgToggleWrap" class="check-row hidden" style="margin-top:8px;">
+            <input id="postImagesSensitive" type="checkbox" />
+            <span class="small">Hassas görsel (akışta bulanık görünsün, isteyen dokunarak açsın)</span>
+          </label>
+        </div>
 
         <div id="pollBuilder" class="optional-box hidden stack-sm">
           <strong class="small">Anket Seçenekleri (En az 2, en fazla 4)</strong>
@@ -243,7 +352,7 @@
 
         <div class="optional-box">
           <span class="muted small">
-            <strong>İsteğe bağlı:</strong> Neredesin? (Sadece ayrı Harita &amp; Analiz uygulamasındaki toplu sayaç içindir, profilde veya gönderide tutulmaz; boş bırakabilirsin.)
+            <strong>İsteğe bağlı:</strong> Neredesin? (Sadece ayrı 81 İl Harita &amp; Analiz uygulamasındaki anonim sayaç içindir, profilde veya gönderide tutulmaz.)
           </span>
           <div class="split-2" style="margin-top:6px;">
             <select id="postRegion"><option value="">Paylaşmak istemiyorum</option></select>
@@ -252,7 +361,7 @@
         </div>
 
         <div class="clean-header" style="margin-bottom:0;">
-          <label class="inline-check-label small">Konu:
+          <label class="inline-check-label small">Kategori:
             <select id="postNeed"></select>
           </label>
           <button type="submit" class="btn btn-primary">Paylaş</button>
@@ -265,6 +374,7 @@
   <!-- ======================== NEW ROOM MODAL ======================== -->
   <div id="roomModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="roomModalTitle">
     <div class="modal-card modal-sm">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="clean-header">
         <h3 id="roomModalTitle">Yeni Oda Oluştur</h3>
         <button id="closeRoomModal" class="icon-btn" type="button" aria-label="Kapat">×</button>
@@ -288,6 +398,7 @@
   <!-- ======================== AUTH & CONSENT MODAL ======================== -->
   <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="clean-header">
         <h3 id="authModalTitle">Anonim Giriş</h3>
         <button id="closeAuthModal" class="icon-btn" type="button" aria-label="Kapat">×</button>
@@ -305,10 +416,10 @@
 
         <div class="split-2">
           <label>Uydurma Takma Ad
-            <input id="regAlias" type="text" minlength="3" maxlength="24" placeholder="Gerçek adını yazma!" required />
+            <input id="regAlias" type="text" minlength="3" maxlength="24" placeholder="Gerçek adını yazma!" autocomplete="username" required />
           </label>
           <label>Şifre / PIN
-            <input id="regPass" type="password" minlength="4" maxlength="64" placeholder="En az 4 karakter" required />
+            <input id="regPass" type="password" minlength="4" maxlength="64" placeholder="En az 4 karakter" autocomplete="new-password" required />
           </label>
         </div>
         <div class="split-2">
@@ -344,10 +455,10 @@
 
       <form id="loginForm" class="stack-sm hidden">
         <label>Takma Adın
-          <input id="loginAlias" type="text" required />
+          <input id="loginAlias" type="text" autocomplete="username" required />
         </label>
         <label>Şifre / PIN
-          <input id="loginPass" type="password" required />
+          <input id="loginPass" type="password" autocomplete="current-password" required />
         </label>
         <button type="submit" class="btn btn-primary">Giriş Yap</button>
       </form>
@@ -356,14 +467,47 @@
     </div>
   </div>
 
+  <!-- ======================== IN-APP PROMPT / ACTION SHEET (iOS Safari PWA safe) ======================== -->
+  <div id="actionSheetModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="actionSheetTitle">
+    <div class="modal-card modal-sm">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="clean-header">
+        <h3 id="actionSheetTitle">İşlem</h3>
+        <button id="closeActionSheetBtn" class="icon-btn" type="button" aria-label="Kapat">×</button>
+      </div>
+      <form id="actionSheetForm" class="stack-sm">
+        <p id="actionSheetDesc" class="muted small"></p>
+        <input id="actionSheetInput" type="text" maxlength="240" />
+        <div class="row-gap" style="justify-content:flex-end;">
+          <button id="cancelActionSheetBtn" class="btn btn-ghost btn-sm" type="button">Vazgeç</button>
+          <button id="confirmActionSheetBtn" class="btn btn-primary btn-sm" type="submit">Onayla</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ======================== INFO MODAL ======================== -->
   <div id="infoModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="clean-header">
         <h3 id="infoModalTitle">Bilgi</h3>
         <button id="closeInfoModal" class="icon-btn" type="button" aria-label="Kapat">×</button>
       </div>
       <div id="infoModalBody" class="stack-sm"></div>
+    </div>
+  </div>
+
+  <!-- ======================== IMAGE LIGHTBOX MODAL ======================== -->
+  <div id="lightboxModal" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Görsel İnceleme">
+    <div class="lightbox-topbar">
+      <span id="lightboxCounter" class="pill">1 / 1</span>
+      <button id="closeLightboxBtn" class="icon-btn" type="button" aria-label="Görseli kapat">×</button>
+    </div>
+    <div class="lightbox-stage" id="lightboxStage">
+      <button id="lightboxPrevBtn" class="lightbox-nav prev hidden" type="button" aria-label="Önceki görsel">‹</button>
+      <img id="lightboxImg" src="" alt="Paylaşılan anonim görsel" />
+      <button id="lightboxNextBtn" class="lightbox-nav next hidden" type="button" aria-label="Sonraki görsel">›</button>
     </div>
   </div>
 
