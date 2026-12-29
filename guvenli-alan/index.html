@@ -4,18 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <title>GuvenliAlan — Anonim Dayanışma</title>
+  <title>GuvenliAlan — Anonim Dayanışma Alanı</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div id="sanctuaryRoot">
-    <!-- ================= CLEAN MINIMAL TOP NAVIGATION ================= -->
-    <header class="topbar">
+    <!-- ================= TOP NAVIGATION ================= -->
+    <header class="topbar topbar-narrow">
       <div class="topbar-inner">
-        <button id="brandHomeBtn" class="brand" type="button">GuvenliAlan</button>
+        <button id="brandHomeBtn" class="brand" type="button">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>GuvenliAlan</span>
+        </button>
 
-        <!-- Kullanıcı yukarıdan seçsin: Sade Mod Seçici -->
-        <nav class="top-modes" aria-label="Görünüm Seçimi">
+        <nav class="top-modes" aria-label="Topluluk Modları">
           <button class="mode-btn active" data-mode="feed" type="button">Akış</button>
           <button class="mode-btn" data-mode="forum" type="button">Konular</button>
           <button class="mode-btn" data-mode="pollqa" type="button">Anket &amp; Soru</button>
@@ -23,10 +25,11 @@
           <button class="mode-btn" data-mode="friends" type="button">
             Mesajlar <span id="reqBadge" class="badge hidden">0</span>
           </button>
-          <button class="mode-btn" data-mode="insights" type="button">Analiz</button>
+          <button class="mode-btn" data-mode="settings" type="button">Ayarlar</button>
         </nav>
 
         <div class="topbar-actions">
+          <a href="./analiz.html" class="app-switch-link" title="Ayrı Harita, Şehir Analizi ve Sorun Kataloğu uygulaması">Harita &amp; Analiz ↗</a>
           <button id="openComposerBtn" class="btn btn-primary btn-sm" type="button">+ Yaz</button>
           <button id="authStatusBtn" class="btn btn-ghost btn-sm" type="button">Giriş</button>
           <button id="panicBtn" class="btn btn-panic btn-sm" type="button" title="Hemen gizlen (ESC)">Gizlen</button>
@@ -34,16 +37,23 @@
       </div>
     </header>
 
-    <!-- ================= SINGLE CALM CENTERED CONTAINER ================= -->
+    <!-- ================= CALM SINGLE-COLUMN COMMUNITY ================= -->
     <main class="container">
+      <div class="calm-strip">
+        <span><strong>Anonim &amp; sade alan.</strong> Takipçi yok, IP kaydı yok, küfür ve yargılama yok.</span>
+        <div class="row-gap">
+          <button id="quickLegalStripBtn" class="sort-link accent" type="button">6284 &amp; Haklar</button>
+          <button id="quickEmergencyStripBtn" class="sort-link" type="button">Acil Hatlar</button>
+        </div>
+      </div>
+
       <!-- PANEL 1: AKIŞ / KONULAR (FORUM) / ANKET & SORU -->
       <section id="panel-stream" class="panel active">
-        <!-- List View -->
         <div id="streamListView">
           <div class="stream-controls">
             <div class="room-strip" id="roomsStrip"></div>
             <div class="sub-controls">
-              <input id="searchInput" class="search-minimal" type="search" maxlength="100" placeholder="Konu veya kelime ara..." aria-label="Ara" />
+              <input id="searchInput" class="search-minimal" type="search" maxlength="100" placeholder="Konu, dert veya kelime ara..." aria-label="Ara" />
               <div class="sort-links">
                 <button class="sort-link active" data-sort="recent" type="button">Yeni</button>
                 <button class="sort-link" data-sort="top" type="button">Öne Çıkan</button>
@@ -56,7 +66,7 @@
           <div id="postsFeed" class="feed-list"></div>
         </div>
 
-        <!-- Focused Topic / Forum Thread Detail View (opens when clicking a topic!) -->
+        <!-- Focused Topic / Forum Thread Detail View -->
         <div id="threadView" class="hidden">
           <div class="thread-topbar">
             <button id="backToFeedBtn" class="btn btn-ghost btn-sm" type="button">← Listeye Dön</button>
@@ -64,7 +74,6 @@
           </div>
 
           <article id="threadHead" class="thread-head"></article>
-
           <div id="threadPollBox" class="thread-poll hidden"></div>
 
           <div class="thread-chat-section">
@@ -157,93 +166,38 @@
         </div>
       </section>
 
-      <!-- PANEL 4: QUIET ANALYTICS & RESEARCH PANEL -->
-      <section id="panel-insights" class="panel">
-        <div class="sub-tabs">
-          <button class="sub-tab active" data-subtab="regional" type="button">Bölgesel İhtiyaç Analizi</button>
-          <button class="sub-tab" data-subtab="survey" type="button">Etkililik Ölçümü</button>
-          <button class="sub-tab" data-subtab="settings" type="button">Duygu Modum &amp; Kurallar</button>
-        </div>
-
-        <div id="subtab-regional" class="subpanel active">
-          <div class="clean-header">
-            <p class="muted small">Kullanıcı profilinden ve gönderilerden kopuk, tamamen gönüllü bölgesel istatistikler.</p>
-            <a href="#export-analytics" data-csv-export="analytics" class="btn btn-ghost btn-sm">CSV İndir</a>
+      <!-- PANEL 4: LIGHTWEIGHT SETTINGS & BRIDGE TO MAP APP -->
+      <section id="panel-settings" class="panel">
+        <div class="stack-md">
+          <div class="card-elevated">
+            <h3 style="margin-bottom:8px;">Duygu Modum &amp; Odak Konum</h3>
+            <div id="moodPanelContent" class="stack-sm"></div>
           </div>
-          <form id="contributeForm" class="inline-form">
-            <select id="contribRegion" required><option value="">Bölge seç...</option></select>
-            <select id="contribProvince"><option value="">İl (opsiyonel)</option></select>
-            <select id="contribTopic" required></select>
-            <button type="submit" class="btn btn-primary btn-sm">Anonim Ekle</button>
-          </form>
-          <div id="contribMsg" class="muted small" style="margin:6px 0 14px;"></div>
 
-          <div class="split-2">
+          <div class="bridge-card">
             <div>
-              <h4>Bölge Sıralaması</h4>
-              <div id="regionRankings" class="stack-sm"></div>
+              <h3 style="margin-bottom:4px;">Türkiye Haritası, Şehir Analizi &amp; Sorun Kataloğu</h3>
+              <p class="muted small" style="margin-bottom:0;">81 ilin anonim sorun yoğunluğunu harita üzerinde incelemek, şehir kataloğunda aramak ve ön/son-test verilerine bakmak için ayrı analiz uygulamasını aç.</p>
             </div>
-            <div>
-              <h4>Konu Dağılımı &amp; İller</h4>
-              <div id="topicDistribution" class="stack-sm"></div>
-              <hr class="sep" />
-              <div id="provinceRankings" class="stack-sm"></div>
-            </div>
+            <a href="./analiz.html" class="btn btn-primary btn-sm">Harita &amp; Analiz'i Aç ↗</a>
           </div>
-        </div>
 
-        <div id="subtab-survey" class="subpanel">
-          <div class="clean-header">
-            <p class="muted small">Ön-Test / Son-Test etkililik özeti (kod olarak gerçek isim kullanma).</p>
-            <a href="#export-research" data-csv-export="research" class="btn btn-ghost btn-sm">CSV İndir</a>
-          </div>
-          <div class="split-2">
-            <div class="stack-sm">
-              <div id="researchMetrics" class="stack-sm"></div>
-              <hr class="sep" />
-              <div id="researchNotes" class="stack-sm"></div>
+          <div class="card-elevated">
+            <h3 style="margin-bottom:8px;">Güvenlik, İlkeler &amp; Acil Kanallar</h3>
+            <div class="row-gap">
+              <button id="openConsentBtn" class="btn btn-ghost btn-sm" type="button">Sözleşme &amp; Gizlilik İlkesi</button>
+              <button id="openCrisisModalBtn" class="btn btn-ghost btn-sm" type="button">Resmî Acil Hatlar</button>
+              <button id="resetDemoBtn" class="btn btn-ghost btn-sm hidden" type="button">Demo Veriyi Sıfırla</button>
             </div>
-            <form id="surveyForm" class="stack-sm">
-              <label>Anonim Çalışma Kodu (gerçek ad yazma)
-                <input id="surveyCode" type="text" maxlength="24" placeholder="Örn: BULUT77" required />
-              </label>
-              <label>Aşama
-                <select id="surveyPhase">
-                  <option value="pre">Ön-Test (Kullanım Öncesi)</option>
-                  <option value="post">Son-Test (Kullanım Sonrası)</option>
-                </select>
-              </label>
-              <label>1. Dijital güvenlik hissi (1-5)
-                <input id="qSafety" type="number" min="1" max="5" value="4" required />
-              </label>
-              <label>2. Yardım arama cesareti (1-5)
-                <input id="qHelp" type="number" min="1" max="5" value="4" required />
-              </label>
-              <label>3. Yasal hak farkındalığı (1-5)
-                <input id="qLegal" type="number" min="1" max="5" value="4" required />
-              </label>
-              <label>4. Duygusal rahatlama (1-5)
-                <input id="qRelief" type="number" min="1" max="5" value="4" required />
-              </label>
-              <label>Görüşün (isteğe bağlı)
-                <textarea id="surveyNote" rows="2" maxlength="400"></textarea>
-              </label>
-              <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
-              <div id="surveyFeedback" class="feedback hidden"></div>
-            </form>
-          </div>
-        </div>
-
-        <div id="subtab-settings" class="subpanel">
-          <div id="moodPanelContent" class="stack-sm" style="margin-bottom:16px;"></div>
-          <hr class="sep" />
-          <div class="row-gap">
-            <button id="openConsentBtn" class="btn btn-ghost btn-sm" type="button">Sözleşme &amp; Gizlilik İlkesi</button>
-            <button id="openCrisisModalBtn" class="btn btn-ghost btn-sm" type="button">Resmî Acil Hatlar</button>
           </div>
         </div>
       </section>
     </main>
+
+    <footer class="site-footer">
+      <span>Sıfır IP · Sıfır takipçi · ESC ile hızlı gizlenme</span>
+      <span id="demoModeFooter">Yerel güvenli sunucu modu</span>
+    </footer>
   </div>
 
   <!-- ======================== COMPOSER MODAL ======================== -->
@@ -255,7 +209,6 @@
       </div>
 
       <form id="newPostForm" class="stack-sm">
-        <!-- Format switcher -->
         <div class="format-bar" role="group" aria-label="Paylaşım Türü">
           <button class="format-btn active" data-ptype="post" type="button">Gönderi</button>
           <button class="format-btn" data-ptype="forum" type="button">Sohbet Konusu</button>
@@ -280,7 +233,6 @@
           <textarea id="postContent" rows="4" maxlength="4000" placeholder="Konuyu veya düşündüklerini paylaş..." required></textarea>
         </label>
 
-        <!-- Poll options (visible only when post_type == 'poll') -->
         <div id="pollBuilder" class="optional-box hidden stack-sm">
           <strong class="small">Anket Seçenekleri (En az 2, en fazla 4)</strong>
           <input class="poll-opt-input" type="text" maxlength="80" placeholder="1. Seçenek" />
@@ -291,7 +243,7 @@
 
         <div class="optional-box">
           <span class="muted small">
-            <strong>İsteğe bağlı:</strong> Neredesin? (Sadece anonim analiz içindir, profilde veya gönderide tutulmaz; boş bırakabilirsin.)
+            <strong>İsteğe bağlı:</strong> Neredesin? (Sadece ayrı Harita &amp; Analiz uygulamasındaki toplu sayaç içindir, profilde veya gönderide tutulmaz; boş bırakabilirsin.)
           </span>
           <div class="split-2" style="margin-top:6px;">
             <select id="postRegion"><option value="">Paylaşmak istemiyorum</option></select>

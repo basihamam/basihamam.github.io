@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "guvenli_alan_static_demo_v1";
+  const STORAGE_KEY = "guvenli_alan_static_demo_v2";
   const SESSION_KEY = "guvenli_alan_static_session_v1";
   const META = {
   "ROOMS": [
@@ -81,6 +81,120 @@
       "label": "Dinlemeye & Destek Olmaya Hazırım"
     }
   ],
+  "PROBLEM_CATALOG": [
+  {
+    "key": "psikolojik_destek",
+    "label": "Psikolojik Destek & Kaygı",
+    "short": "Anksiyete, tükenmişlik, uyku sorunları ve yoğun stres yükü.",
+    "color": "#3ec6ad",
+    "description": "Sürekli alarm hâlinde hissetme, panik belirtileri, değersizlik düşünceleri ve uyku düzensizlikleri üzerine anonim deneyim ve psikolojik ilk yardım başlıkları.",
+    "examples": [
+      "Gece uyuyamama ve susmayan zihin",
+      "Panik atak ve nefes darlığı anları",
+      "Aile baskısı kaynaklı tükenmişlik"
+    ],
+    "first_steps": [
+      "Kısa 4-4-6 nefes ve 5-4-3-2-1 topraklama pratiğiyle bedeni sakinleştir.",
+      "Sürekli destek için MHRS üzerinden kamu psikoloğu veya psikiyatri randevusu değerlendir.",
+      "Toplulukta 'Zihin & Kaygı' odasında yargısız deneyim paylaşımlarına göz at."
+    ],
+    "channels": [
+      "Alo 183",
+      "MHRS (182)",
+      "Belediye Kadın Dayanışma Merkezleri"
+    ]
+  },
+  {
+    "key": "hukuki_destek",
+    "label": "Hukuki Yol & Başvuru",
+    "short": "6284 korunma kararları, uzaklaştırma, adli yardım ve delil rehberi.",
+    "color": "#6ea8fe",
+    "description": "Yasal haklara erişim, ücretsiz avukat görevlendirmesi, gizlilik talebi ve mahkeme süreçleri hakkında pratik bilgi ve dayanışma.",
+    "examples": [
+      "6284 uzaklaştırma başvurusu nasıl yapılır?",
+      "Baro Adli Yardım için hangi belgeler istenir?",
+      "Adres ve kimlik gizliliği talebi"
+    ],
+    "first_steps": [
+      "Acil 6284 tedbir kararında belge veya tanık şartı aranmadığını unutma.",
+      "Gelirin yoksa bulunduğun ilin Baro Adli Yardım Bürosuna ücretsiz avukat için başvur.",
+      "Tehdit mesajlarını tarih ve numara görünecek şekilde güvenli bir yedekte sakla."
+    ],
+    "channels": [
+      "İl Barosu Adli Yardım",
+      "Aile Mahkemesi",
+      "Cumhuriyet Başsavcılığı"
+    ]
+  },
+  {
+    "key": "siddet_guvenlik",
+    "label": "Şiddet & Güvenlik",
+    "short": "Ev içi fiziksel, psikolojik veya dijital şiddet ve güvenli çıkış planı.",
+    "color": "#ef6b6b",
+    "description": "Tehdit, hakaret, ısrarlı takip, izolasyon ve güvenli ayrılma planlamasına dair acil yönlendirme ve dayanışma kayıtları.",
+    "examples": [
+      "Sürekli bağırma, tehdit ve korkutma",
+      "Telefon veya konum üzerinden dijital takip",
+      "Acil çıkış çantası ve güvenli geçiş planı"
+    ],
+    "first_steps": [
+      "Anlık tehlikede 112 veya KADES ile doğrudan kolluk ekibi çağır.",
+      "Ortak kullanılan cihazlarda konum ve hesap senkronizasyonunu kontrol et.",
+      "Üstteki 'Gizlen (ESC)' butonuyla ekranı saniyede tarif sayfasına çevir."
+    ],
+    "channels": [
+      "112 Acil",
+      "KADES",
+      "Alo 183",
+      "ŞÖNİM"
+    ]
+  },
+  {
+    "key": "ekonomik_barinma",
+    "label": "Ekonomik Güçlenme & Barınma",
+    "short": "Konukevi, geçici barınma, maddi destek ve yeni düzen kurma.",
+    "color": "#e9b949",
+    "description": "Çalışma hakkının engellenmesi, birikim yokluğu, barınma ihtiyacı ve yeniden başlama süreçlerine ilişkin kaynaklar.",
+    "examples": [
+      "Gizli adresli kadın konukevine başvuru",
+      "Çocuklarla birlikte güvenli barınma planı",
+      "Mesleki kurs ve uzaktan gelir deneyimleri"
+    ],
+    "first_steps": [
+      "Barınma ihtiyacı için Alo 183 veya en yakın ŞÖNİM ile iletişime geç.",
+      "Acil nakdi destekler hakkında kaymakamlık SYDV biriminden bilgi al.",
+      "Toplulukta 'Ekonomi & Yeni Başlangıç' odasında pratik tecrübeleri incele."
+    ],
+    "channels": [
+      "ŞÖNİM",
+      "SYDV",
+      "Alo 183",
+      "İŞKUR Kursları"
+    ]
+  },
+  {
+    "key": "duygusal_yalnizlik",
+    "label": "Sohbet & Akran Dayanışması",
+    "short": "Anlaşılmamış hissetme, yalnızlık ve yargısız sohbet ihtiyacı.",
+    "color": "#a78bfa",
+    "description": "Büyük bir kriz olmasa da kendini görünmez veya yalnız hissedenler için sessiz, küfürsüz ve takipsiz akran paylaşımı.",
+    "examples": [
+      "Çevrede kimseye anlatamama hâli",
+      "Gece uykusuzluğunda sakin bir sohbet arayışı",
+      "Ortak hislerle güvenli arkadaşlık kurma"
+    ],
+    "first_steps": [
+      "Takipçi baskısı olmadan 'Konular' sekmesindeki sakin başlıklara katıl.",
+      "Karşılıklı rıza olmadan kimsenin sana özel mesaj atamadığını bil.",
+      "Kendi modunu güncelleyip uyumlu dinleyicilerle anonim eşleş."
+    ],
+    "channels": [
+      "k/GenelAkis",
+      "k/IciniDok",
+      "Karşılıklı Mesajlar"
+    ]
+  }
+],
   "NEED_TAGS": [
     {
       "key": "duygusal_yalnizlik",
@@ -475,7 +589,7 @@
     const t = "2026-12-11T05:15:47+00:00";
     const h = demoHash("1234");
     return {
-      seq: { user: 4, post: 5, comment: 4, opt: 4, fr: 1, dm: 2, rep: 0, ai: 0, survey: 6, reg: 13 },
+      seq: { user: 4, post: 5, comment: 4, opt: 4, fr: 1, dm: 2, rep: 0, ai: 0, survey: 6, reg: 76 },
       rooms: META.ROOMS.map((r) => ({ ...r, created_by: null, created_at: t })),
       users: [
         { id: 1, alias: "GeceMavisi", passcode_hash: h, mood_tag: "kararli", need_tag: "hukuki_destek", bio_note: "6284 konusunda kendi yaşadıklarımı paylaşabilirim.", consent_accepted: 1, is_adult_confirmed: 1, created_at: t },
@@ -517,20 +631,539 @@
       reports: [],
       ai_messages: [],
       regional_stats: [
-        { id: 1, region_key: "marmara", province_name: "İstanbul", topic_key: "psikolojik_destek", entry_count: 18 },
-        { id: 2, region_key: "marmara", province_name: "İstanbul", topic_key: "hukuki_destek", entry_count: 14 },
-        { id: 3, region_key: "marmara", province_name: "Bursa", topic_key: "siddet_guvenlik", entry_count: 8 },
-        { id: 4, region_key: "ic_anadolu", province_name: "Ankara", topic_key: "hukuki_destek", entry_count: 13 },
-        { id: 5, region_key: "ic_anadolu", province_name: "Konya", topic_key: "ekonomik_barinma", entry_count: 9 },
-        { id: 6, region_key: "ege", province_name: "İzmir", topic_key: "psikolojik_destek", entry_count: 12 },
-        { id: 7, region_key: "ege", province_name: "İzmir", topic_key: "duygusal_yalnizlik", entry_count: 7 },
-        { id: 8, region_key: "akdeniz", province_name: "Adana", topic_key: "siddet_guvenlik", entry_count: 10 },
-        { id: 9, region_key: "akdeniz", province_name: "Antalya", topic_key: "ekonomik_barinma", entry_count: 6 },
-        { id: 10, region_key: "karadeniz", province_name: "Samsun", topic_key: "hukuki_destek", entry_count: 7 },
-        { id: 11, region_key: "dogu_anadolu", province_name: "Erzurum", topic_key: "ekonomik_barinma", entry_count: 8 },
-        { id: 12, region_key: "guneydogu_anadolu", province_name: "Gaziantep", topic_key: "siddet_guvenlik", entry_count: 11 },
-        { id: 13, region_key: "guneydogu_anadolu", province_name: "Diyarbakır", topic_key: "hukuki_destek", entry_count: 9 },
-      ],
+        {
+                "id": 1,
+                "region_key": "marmara",
+                "province_name": "İstanbul",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 24
+        },
+        {
+                "id": 2,
+                "region_key": "marmara",
+                "province_name": "İstanbul",
+                "topic_key": "hukuki_destek",
+                "entry_count": 18
+        },
+        {
+                "id": 3,
+                "region_key": "marmara",
+                "province_name": "İstanbul",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 12
+        },
+        {
+                "id": 4,
+                "region_key": "marmara",
+                "province_name": "İstanbul",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 10
+        },
+        {
+                "id": 5,
+                "region_key": "marmara",
+                "province_name": "İstanbul",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 15
+        },
+        {
+                "id": 6,
+                "region_key": "marmara",
+                "province_name": "Bursa",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 9
+        },
+        {
+                "id": 7,
+                "region_key": "marmara",
+                "province_name": "Bursa",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 7
+        },
+        {
+                "id": 8,
+                "region_key": "marmara",
+                "province_name": "Kocaeli",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 8
+        },
+        {
+                "id": 9,
+                "region_key": "marmara",
+                "province_name": "Kocaeli",
+                "topic_key": "hukuki_destek",
+                "entry_count": 6
+        },
+        {
+                "id": 10,
+                "region_key": "marmara",
+                "province_name": "Tekirdağ",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 5
+        },
+        {
+                "id": 11,
+                "region_key": "marmara",
+                "province_name": "Balıkesir",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 6
+        },
+        {
+                "id": 12,
+                "region_key": "marmara",
+                "province_name": "Sakarya",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 5
+        },
+        {
+                "id": 13,
+                "region_key": "marmara",
+                "province_name": "Çanakkale",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 4
+        },
+        {
+                "id": 14,
+                "region_key": "marmara",
+                "province_name": "Edirne",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 3
+        },
+        {
+                "id": 15,
+                "region_key": "ic_anadolu",
+                "province_name": "Ankara",
+                "topic_key": "hukuki_destek",
+                "entry_count": 17
+        },
+        {
+                "id": 16,
+                "region_key": "ic_anadolu",
+                "province_name": "Ankara",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 14
+        },
+        {
+                "id": 17,
+                "region_key": "ic_anadolu",
+                "province_name": "Ankara",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 8
+        },
+        {
+                "id": 18,
+                "region_key": "ic_anadolu",
+                "province_name": "Ankara",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 9
+        },
+        {
+                "id": 19,
+                "region_key": "ic_anadolu",
+                "province_name": "Konya",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 11
+        },
+        {
+                "id": 20,
+                "region_key": "ic_anadolu",
+                "province_name": "Konya",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 7
+        },
+        {
+                "id": 21,
+                "region_key": "ic_anadolu",
+                "province_name": "Kayseri",
+                "topic_key": "hukuki_destek",
+                "entry_count": 7
+        },
+        {
+                "id": 22,
+                "region_key": "ic_anadolu",
+                "province_name": "Kayseri",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 5
+        },
+        {
+                "id": 23,
+                "region_key": "ic_anadolu",
+                "province_name": "Eskişehir",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 10
+        },
+        {
+                "id": 24,
+                "region_key": "ic_anadolu",
+                "province_name": "Eskişehir",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 8
+        },
+        {
+                "id": 25,
+                "region_key": "ic_anadolu",
+                "province_name": "Sivas",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 5
+        },
+        {
+                "id": 26,
+                "region_key": "ic_anadolu",
+                "province_name": "Aksaray",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 4
+        },
+        {
+                "id": 27,
+                "region_key": "ic_anadolu",
+                "province_name": "Nevşehir",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 3
+        },
+        {
+                "id": 28,
+                "region_key": "ege",
+                "province_name": "İzmir",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 19
+        },
+        {
+                "id": 29,
+                "region_key": "ege",
+                "province_name": "İzmir",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 12
+        },
+        {
+                "id": 30,
+                "region_key": "ege",
+                "province_name": "İzmir",
+                "topic_key": "hukuki_destek",
+                "entry_count": 9
+        },
+        {
+                "id": 31,
+                "region_key": "ege",
+                "province_name": "İzmir",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 6
+        },
+        {
+                "id": 32,
+                "region_key": "ege",
+                "province_name": "Manisa",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 6
+        },
+        {
+                "id": 33,
+                "region_key": "ege",
+                "province_name": "Aydın",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 5
+        },
+        {
+                "id": 34,
+                "region_key": "ege",
+                "province_name": "Denizli",
+                "topic_key": "hukuki_destek",
+                "entry_count": 7
+        },
+        {
+                "id": 35,
+                "region_key": "ege",
+                "province_name": "Muğla",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 6
+        },
+        {
+                "id": 36,
+                "region_key": "ege",
+                "province_name": "Afyonkarahisar",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 4
+        },
+        {
+                "id": 37,
+                "region_key": "ege",
+                "province_name": "Kütahya",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 3
+        },
+        {
+                "id": 38,
+                "region_key": "akdeniz",
+                "province_name": "Antalya",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 9
+        },
+        {
+                "id": 39,
+                "region_key": "akdeniz",
+                "province_name": "Antalya",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 11
+        },
+        {
+                "id": 40,
+                "region_key": "akdeniz",
+                "province_name": "Adana",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 13
+        },
+        {
+                "id": 41,
+                "region_key": "akdeniz",
+                "province_name": "Adana",
+                "topic_key": "hukuki_destek",
+                "entry_count": 8
+        },
+        {
+                "id": 42,
+                "region_key": "akdeniz",
+                "province_name": "Mersin",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 7
+        },
+        {
+                "id": 43,
+                "region_key": "akdeniz",
+                "province_name": "Mersin",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 5
+        },
+        {
+                "id": 44,
+                "region_key": "akdeniz",
+                "province_name": "Hatay",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 12
+        },
+        {
+                "id": 45,
+                "region_key": "akdeniz",
+                "province_name": "Hatay",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 10
+        },
+        {
+                "id": 46,
+                "region_key": "akdeniz",
+                "province_name": "Kahramanmaraş",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 9
+        },
+        {
+                "id": 47,
+                "region_key": "akdeniz",
+                "province_name": "Isparta",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 4
+        },
+        {
+                "id": 48,
+                "region_key": "karadeniz",
+                "province_name": "Samsun",
+                "topic_key": "hukuki_destek",
+                "entry_count": 8
+        },
+        {
+                "id": 49,
+                "region_key": "karadeniz",
+                "province_name": "Samsun",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 6
+        },
+        {
+                "id": 50,
+                "region_key": "karadeniz",
+                "province_name": "Trabzon",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 7
+        },
+        {
+                "id": 51,
+                "region_key": "karadeniz",
+                "province_name": "Trabzon",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 5
+        },
+        {
+                "id": 52,
+                "region_key": "karadeniz",
+                "province_name": "Ordu",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 5
+        },
+        {
+                "id": 53,
+                "region_key": "karadeniz",
+                "province_name": "Zonguldak",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 6
+        },
+        {
+                "id": 54,
+                "region_key": "karadeniz",
+                "province_name": "Tokat",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 4
+        },
+        {
+                "id": 55,
+                "region_key": "karadeniz",
+                "province_name": "Çorum",
+                "topic_key": "hukuki_destek",
+                "entry_count": 4
+        },
+        {
+                "id": 56,
+                "region_key": "karadeniz",
+                "province_name": "Rize",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 3
+        },
+        {
+                "id": 57,
+                "region_key": "karadeniz",
+                "province_name": "Bolu",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 3
+        },
+        {
+                "id": 58,
+                "region_key": "karadeniz",
+                "province_name": "Düzce",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 4
+        },
+        {
+                "id": 59,
+                "region_key": "dogu_anadolu",
+                "province_name": "Erzurum",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 9
+        },
+        {
+                "id": 60,
+                "region_key": "dogu_anadolu",
+                "province_name": "Erzurum",
+                "topic_key": "hukuki_destek",
+                "entry_count": 5
+        },
+        {
+                "id": 61,
+                "region_key": "dogu_anadolu",
+                "province_name": "Malatya",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 8
+        },
+        {
+                "id": 62,
+                "region_key": "dogu_anadolu",
+                "province_name": "Malatya",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 7
+        },
+        {
+                "id": 63,
+                "region_key": "dogu_anadolu",
+                "province_name": "Van",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 9
+        },
+        {
+                "id": 64,
+                "region_key": "dogu_anadolu",
+                "province_name": "Van",
+                "topic_key": "hukuki_destek",
+                "entry_count": 6
+        },
+        {
+                "id": 65,
+                "region_key": "dogu_anadolu",
+                "province_name": "Elazığ",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 4
+        },
+        {
+                "id": 66,
+                "region_key": "dogu_anadolu",
+                "province_name": "Ağrı",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 5
+        },
+        {
+                "id": 67,
+                "region_key": "dogu_anadolu",
+                "province_name": "Kars",
+                "topic_key": "duygusal_yalnizlik",
+                "entry_count": 3
+        },
+        {
+                "id": 68,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Gaziantep",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 14
+        },
+        {
+                "id": 69,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Gaziantep",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 9
+        },
+        {
+                "id": 70,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Şanlıurfa",
+                "topic_key": "ekonomik_barinma",
+                "entry_count": 10
+        },
+        {
+                "id": 71,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Şanlıurfa",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 8
+        },
+        {
+                "id": 72,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Diyarbakır",
+                "topic_key": "hukuki_destek",
+                "entry_count": 11
+        },
+        {
+                "id": 73,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Diyarbakır",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 8
+        },
+        {
+                "id": 74,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Mardin",
+                "topic_key": "hukuki_destek",
+                "entry_count": 5
+        },
+        {
+                "id": 75,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Batman",
+                "topic_key": "siddet_guvenlik",
+                "entry_count": 6
+        },
+        {
+                "id": 76,
+                "region_key": "guneydogu_anadolu",
+                "province_name": "Adıyaman",
+                "topic_key": "psikolojik_destek",
+                "entry_count": 7
+        }
+],
       effectiveness_surveys: [
         { id: 1, anonymous_code: "KAT-101", phase: "pre", safety_score: 2, help_seeking_score: 2, legal_awareness_score: 2, emotional_relief_score: 2, feedback_note: "Korkuyordum, nereye yazacağımı bilmiyordum.", created_at: t },
         { id: 2, anonymous_code: "KAT-101", phase: "post", safety_score: 5, help_seeking_score: 4, legal_awareness_score: 5, emotional_relief_score: 4, feedback_note: "6284 bilgisini ve yargısız ortamı görünce rahatladım.", created_at: t },
@@ -677,8 +1310,10 @@
     const regionLabels = Object.fromEntries(META.REGIONS.map((r) => [r.key, r.name]));
     const topicLabels = Object.fromEntries(META.NEED_TAGS.map((n) => [n.key, n.label]));
     const regTotals = {};
+    const topicColors = Object.fromEntries(META.PROBLEM_CATALOG.map((c) => [c.key, c.color]));
     const topicByReg = {};
     const provTotals = {};
+    const provTopics = {};
     const topicTotals = {};
     let grandTotal = 0;
 
@@ -691,6 +1326,8 @@
       if (r.province_name) {
         const pk = `${r.region_key}||${r.province_name}`;
         provTotals[pk] = (provTotals[pk] || 0) + r.entry_count;
+        provTopics[r.province_name] = provTopics[r.province_name] || {};
+        provTopics[r.province_name][r.topic_key] = (provTopics[r.province_name][r.topic_key] || 0) + r.entry_count;
       }
     }
 
@@ -699,7 +1336,7 @@
       .map(([rk, total], idx) => {
         const topics = Object.entries(topicByReg[rk] || {})
           .sort((a, b) => b[1] - a[1])
-          .map(([tk, t]) => ({ topic_key: tk, topic_label: topicLabels[tk] || tk, total: t }));
+          .map(([tk, t]) => ({ topic_key: tk, topic_label: topicLabels[tk] || tk, color: topicColors[tk] || "#3ec6ad", total: t }));
         return {
           rank: idx + 1,
           region_key: rk,
@@ -711,12 +1348,27 @@
         };
       });
 
+    const by_province = {};
     const provinces = Object.entries(provTotals)
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 20)
       .map(([pk, total]) => {
         const [rk, prov] = pk.split("||");
-        return { region_name: regionLabels[rk] || rk, province_name: prov, total };
+        const tMap = provTopics[prov] || {};
+        const sortedT = Object.entries(tMap).sort((a, b) => b[1] - a[1]);
+        const domKey = sortedT.length ? sortedT[0][0] : "";
+        const entry = {
+          region_key: rk,
+          region_name: regionLabels[rk] || rk,
+          province_name: prov,
+          total,
+          share_pct: grandTotal ? Math.round((total / grandTotal) * 1000) / 10 : 0,
+          dominant_topic: domKey,
+          dominant_label: topicLabels[domKey] || domKey,
+          dominant_color: topicColors[domKey] || "#3ec6ad",
+          topics: tMap,
+        };
+        by_province[prov] = entry;
+        return entry;
       });
 
     const topicList = Object.entries(topicTotals)
@@ -724,11 +1376,22 @@
       .map(([tk, total]) => ({
         topic_key: tk,
         topic_label: topicLabels[tk] || tk,
+        color: topicColors[tk] || "#3ec6ad",
         total,
         share_pct: grandTotal ? Math.round((total / grandTotal) * 1000) / 10 : 0,
       }));
 
-    return { grand_total: grandTotal, regions, provinces, topic_totals: topicList };
+    return {
+      grand_total: grandTotal,
+      active_provinces: provinces.length,
+      total_provinces: 81,
+      is_demo_seed: true,
+      regions,
+      provinces,
+      by_province,
+      problem_catalog: META.PROBLEM_CATALOG,
+      topic_totals: topicList,
+    };
   }
 
   function buildResearchSummary(db) {
@@ -804,6 +1467,7 @@
         rooms: db.rooms.map(({ slug, name, title, short, description, default_topic }) => ({ slug, name, title, short, description, default_topic })),
         mood_tags: META.MOOD_TAGS,
         need_tags: META.NEED_TAGS,
+        problem_catalog: META.PROBLEM_CATALOG,
         regions: META.REGIONS,
         provinces_by_region: META.PROVINCES_BY_REGION,
         emergency_contacts: META.EMERGENCY_CONTACTS,
@@ -1225,4 +1889,10 @@
 
   window.guvenliAlanStaticApi = staticApi;
   window.guvenliAlanDownloadCsv = downloadCsv;
+  window.guvenliAlanResetDemo = function () {
+    const fresh = createSeedState();
+    saveDb(fresh);
+    setSessionUid(null);
+    return fresh;
+  };
 })();

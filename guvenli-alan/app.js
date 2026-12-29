@@ -43,6 +43,25 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+function renderFormattedText(raw) {
+  return escapeHtml(raw)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|\s)_([^_\n]+)_/g, "$1<em>$2</em>");
+}
+
+function catColorFor(needKey) {
+  const found = (state.meta?.problem_catalog || []).find((c) => c.key === needKey);
+  return found ? found.color : "#3ec6ad";
+}
+
+function avatarDotHtml(alias) {
+  const palette = ["#3ec6ad", "#6ea8fe", "#a78bfa", "#e9b949", "#f28b82", "#5eead4"];
+  let h = 0;
+  const s = String(alias || "?");
+  for (let i = 0; i < s.length; i += 1) h = (h * 31 + s.charCodeAt(i)) % palette.length;
+  return `<span class="avatar-dot" style="background:${palette[h]};">${escapeHtml(s[0].toUpperCase())}</span>`;
+}
+
 function labelFor(list, key, field = "label") {
   const found = (list || []).find((x) => x.key === key || x.slug === key);
   return found ? found[field] : key;
@@ -117,12 +136,14 @@ function renderMetadataSelectors() {
   fillOptions(document.getElementById("postNeed"), need_tags);
   fillOptions(document.getElementById("regMood"), mood_tags);
   fillOptions(document.getElementById("regNeed"), need_tags);
-  fillOptions(document.getElementById("contribTopic"), need_tags);
+  if (document.getElementById("contribTopic")) fillOptions(document.getElementById("contribTopic"), need_tags);
   fillOptions(document.getElementById("roomTopicSelect"), need_tags);
 
   populateRegionPair(document.getElementById("postRegion"), document.getElementById("postProvince"), "Paylaşmak istemiyorum");
   populateRegionPair(document.getElementById("regRegion"), document.getElementById("regProvince"), "Paylaşmak istemiyorum");
-  populateRegionPair(document.getElementById("contribRegion"), document.getElementById("contribProvince"), "Bölge seç...");
+  if (document.getElementById("contribRegion") && document.getElementById("contribProvince")) {
+    populateRegionPair(document.getElementById("contribRegion"), document.getElementById("contribProvince"), "Bölge seç...");
+  }
 
   const aiReg = document.getElementById("aiRegionSelect");
   aiReg.innerHTML = `<option value="">Bölge seçme</option>`;
@@ -212,7 +233,8 @@ function switchMode(mode) {
     closeThreadView(false);
     loadPosts();
   } else {
-    document.getElementById(`panel-${mode}`).classList.add("active");
+    const panel = document.getElementById(`panel-${mode}`);
+    if (panel) panel.classList.add("active");
     if (mode === "ai") loadAiHistory();
     if (mode === "friends") loadFriends();
     if (mode === "insights") {
@@ -258,15 +280,17 @@ async function loadPosts() {
       const roomLabel = p.room_name || labelFor(state.meta.rooms, p.room_slug, "name");
       const typeLabel = POST_TYPE_LABELS[p.post_type] || "Paylaşım";
       const isMe = state.user && state.user.id === p.author_id;
+      const color = catColorFor(p.need_tag);
       const pollPreview =
         p.post_type === "poll" && p.poll_options?.length
-          ? `<div class="muted small" style="margin-bottom:8px;">Anket · ${p.poll_total_votes} oy (${p.poll_options.length} seçenek)</div>`
+          ? `<div class="muted small" style="margin-bottom:8px;">Anket · <span class="num">${p.poll_total_votes}</span> oy (${p.poll_options.length} seçenek)</div>`
           : "";
 
       return `
         <article class="post-row" data-post-id="${p.id}">
           <div class="post-meta-line">
-            <span class="type-label">${escapeHtml(typeLabel)}</span>
+            ${avatarDotHtml(p.author_alias)}
+            <span class="type-label" style="color:${color};"><span class="cat-dot" style="background:${color};"></span>${escapeHtml(typeLabel)}</span>
             <span>·</span>
             <span>${escapeHtml(roomLabel)}</span>
             <span>·</span>
@@ -563,7 +587,7 @@ async function loadAiHistory() {
     .map(
       (m) => `
       <div class="bubble ${m.role === "user" ? "me" : "other"} ${m.triage_level === "urgent_danger" ? "urgent" : ""}">
-        ${escapeHtml(m.content)}
+        ${m.role === "user" ? escapeHtml(m.content) : renderFormattedText(m.content)}
       </div>`
     )
     .join("");
@@ -957,6 +981,10 @@ function bindEvents() {
   document.getElementById("openCrisisModalBtn").onclick = showEmergencyModal;
   document.getElementById("openEmergencyFromAi").onclick = showEmergencyModal;
   document.getElementById("openLegalGuideBtn").onclick = showLegalGuideModal;
+  const quickLegal = document.getElementById("quickLegalStripBtn");
+  if (quickLegal) quickLegal.onclick = showLegalGuideModal;
+  const quickEmerg = document.getElementById("quickEmergencyStripBtn");
+  if (quickEmerg) quickEmerg.onclick = showEmergencyModal;
 
   document.querySelectorAll(".auth-tab").forEach((t) => {
     t.onclick = () => {
@@ -1087,7 +1115,7 @@ function bindEvents() {
       }
       log.insertAdjacentHTML(
         "beforeend",
-        `<div class="bubble other ${res.triage_level === "urgent_danger" ? "urgent" : ""}">${escapeHtml(res.reply)}</div>`
+        `<div class="bubble other ${res.triage_level === "urgent_danger" ? "urgent" : ""}">${renderFormattedText(res.reply)}</div>`
       );
       log.scrollTop = log.scrollHeight;
     } catch (err) {
@@ -1138,52 +1166,77 @@ function bindEvents() {
     await Promise.all([loadFriends(), loadPosts()]);
   };
 
-  document.getElementById("contributeForm").onsubmit = async (e) => {
-    e.preventDefault();
-    await api("/api/analytics/contribute", {
-      method: "POST",
-      body: JSON.stringify({
-        region_key: document.getElementById("contribRegion").value,
-        province_name: document.getElementById("contribProvince").value,
-        topic_key: document.getElementById("contribTopic").value,
-      }),
-    });
-    document.getElementById("contribMsg").textContent = "Anonim katkı eklendi.";
-    await loadAnalytics();
-  };
-
-  document.getElementById("surveyForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const fb = document.getElementById("surveyFeedback");
-    try {
-      await api("/api/research/survey", {
+  const contribForm = document.getElementById("contributeForm");
+  if (contribForm) {
+    contribForm.onsubmit = async (e) => {
+      e.preventDefault();
+      await api("/api/analytics/contribute", {
         method: "POST",
         body: JSON.stringify({
-          anonymous_code: document.getElementById("surveyCode").value,
-          phase: document.getElementById("surveyPhase").value,
-          safety_score: Number(document.getElementById("qSafety").value),
-          help_seeking_score: Number(document.getElementById("qHelp").value),
-          legal_awareness_score: Number(document.getElementById("qLegal").value),
-          emotional_relief_score: Number(document.getElementById("qRelief").value),
-          feedback_note: document.getElementById("surveyNote").value,
+          region_key: document.getElementById("contribRegion").value,
+          province_name: document.getElementById("contribProvince").value,
+          topic_key: document.getElementById("contribTopic").value,
         }),
       });
-      document.getElementById("surveyNote").value = "";
-      showFeedback(fb, "Kaydedildi.", true);
-      await loadResearch();
-    } catch (err) {
-      showFeedback(fb, err.message, false);
-    }
-  };
+      document.getElementById("contribMsg").textContent = "Anonim katkı eklendi.";
+      await loadAnalytics();
+    };
+  }
+
+  const surveyForm = document.getElementById("surveyForm");
+  if (surveyForm) {
+    surveyForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const fb = document.getElementById("surveyFeedback");
+      try {
+        await api("/api/research/survey", {
+          method: "POST",
+          body: JSON.stringify({
+            anonymous_code: document.getElementById("surveyCode").value,
+            phase: document.getElementById("surveyPhase").value,
+            safety_score: Number(document.getElementById("qSafety").value),
+            help_seeking_score: Number(document.getElementById("qHelp").value),
+            legal_awareness_score: Number(document.getElementById("qLegal").value),
+            emotional_relief_score: Number(document.getElementById("qRelief").value),
+            feedback_note: document.getElementById("surveyNote").value,
+          }),
+        });
+        document.getElementById("surveyNote").value = "";
+        showFeedback(fb, "Kaydedildi.", true);
+        await loadResearch();
+      } catch (err) {
+        showFeedback(fb, err.message, false);
+      }
+    };
+  }
+
+  const resetBtn = document.getElementById("resetDemoBtn");
+  if (resetBtn && typeof window.guvenliAlanResetDemo === "function") {
+    resetBtn.classList.remove("hidden");
+    resetBtn.onclick = async () => {
+      if (!confirm("Tarayıcındaki örnek demo verisi başlangıç durumuna sıfırlansın mı?")) return;
+      window.guvenliAlanResetDemo();
+      state.user = null;
+      renderAuthState();
+      await Promise.all([loadPosts(), loadAiHistory(), loadFriends()]);
+    };
+  }
 }
 
 async function init() {
   state.meta = await api("/api/bootstrap");
   state.user = state.meta.user;
+  const demoTag = document.getElementById("demoModeFooter");
+  if (demoTag && typeof window.guvenliAlanStaticApi === "function") {
+    demoTag.textContent = "Statik demo modu · Veriler yalnızca bu tarayıcıda (localStorage) tutulur";
+  }
   renderMetadataSelectors();
   renderAuthState();
   bindEvents();
-  await Promise.all([loadPosts(), loadAiHistory(), loadFriends(), loadAnalytics(), loadResearch()]);
+  const tasks = [loadPosts(), loadAiHistory(), loadFriends()];
+  if (document.getElementById("regionRankings")) tasks.push(loadAnalytics());
+  if (document.getElementById("researchMetrics")) tasks.push(loadResearch());
+  await Promise.all(tasks);
 }
 
 document.addEventListener("click", (e) => {
