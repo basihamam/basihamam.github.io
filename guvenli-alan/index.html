@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>GuvenliAlan — Anonim Dayanışma</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="sanctuaryRoot">
+    <!-- ================= CLEAN MINIMAL TOP NAVIGATION ================= -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button id="brandHomeBtn" class="brand" type="button">GuvenliAlan</button>
+
+        <!-- Kullanıcı yukarıdan seçsin: Sade Mod Seçici -->
+        <nav class="top-modes" aria-label="Görünüm Seçimi">
+          <button class="mode-btn active" data-mode="feed" type="button">Akış</button>
+          <button class="mode-btn" data-mode="forum" type="button">Konular</button>
+          <button class="mode-btn" data-mode="pollqa" type="button">Anket &amp; Soru</button>
+          <button class="mode-btn" data-mode="ai" type="button">AI Rehber</button>
+          <button class="mode-btn" data-mode="friends" type="button">
+            Mesajlar <span id="reqBadge" class="badge hidden">0</span>
+          </button>
+          <button class="mode-btn" data-mode="insights" type="button">Analiz</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button id="openComposerBtn" class="btn btn-primary btn-sm" type="button">+ Yaz</button>
+          <button id="authStatusBtn" class="btn btn-ghost btn-sm" type="button">Giriş</button>
+          <button id="panicBtn" class="btn btn-panic btn-sm" type="button" title="Hemen gizlen (ESC)">Gizlen</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ================= SINGLE CALM CENTERED CONTAINER ================= -->
+    <main class="container">
+      <!-- PANEL 1: AKIŞ / KONULAR (FORUM) / ANKET & SORU -->
+      <section id="panel-stream" class="panel active">
+        <!-- List View -->
+        <div id="streamListView">
+          <div class="stream-controls">
+            <div class="room-strip" id="roomsStrip"></div>
+            <div class="sub-controls">
+              <input id="searchInput" class="search-minimal" type="search" maxlength="100" placeholder="Konu veya kelime ara..." aria-label="Ara" />
+              <div class="sort-links">
+                <button class="sort-link active" data-sort="recent" type="button">Yeni</button>
+                <button class="sort-link" data-sort="top" type="button">Öne Çıkan</button>
+                <button class="sort-link" data-sort="match" type="button">Duygu Uyumu</button>
+                <button id="openNewRoomBtn" class="sort-link accent" type="button">+ Oda Aç</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="postsFeed" class="feed-list"></div>
+        </div>
+
+        <!-- Focused Topic / Forum Thread Detail View (opens when clicking a topic!) -->
+        <div id="threadView" class="hidden">
+          <div class="thread-topbar">
+            <button id="backToFeedBtn" class="btn btn-ghost btn-sm" type="button">← Listeye Dön</button>
+            <span class="muted small" id="threadLiveHint">Konu içi sohbet açık</span>
+          </div>
+
+          <article id="threadHead" class="thread-head"></article>
+
+          <div id="threadPollBox" class="thread-poll hidden"></div>
+
+          <div class="thread-chat-section">
+            <div class="thread-chat-header">
+              <strong id="threadRepliesCount">Sohbet &amp; Yanıtlar</strong>
+              <span id="replyingToBanner" class="replying-pill hidden"></span>
+            </div>
+
+            <div id="threadCommentsList" class="thread-comments"></div>
+
+            <form id="threadReplyForm" class="thread-reply-form">
+              <input id="threadReplyInput" type="text" maxlength="2000" placeholder="Bu konuya düşünceni veya desteğini yaz..." required />
+              <button type="submit" class="btn btn-primary btn-sm">Gönder</button>
+            </form>
+            <div id="threadReplyFeedback" class="feedback hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 2: AI FIRST AID & LEGAL -->
+      <section id="panel-ai" class="panel">
+        <div class="clean-header">
+          <div>
+            <h2>Psikolojik İlk Yardım &amp; Hak Rehberi</h2>
+            <p class="muted small">Psikolog veya avukat değildir; sakinleşme adımları ve 6284 / ŞÖNİM yönlendirmesi sunar.</p>
+          </div>
+          <div class="row-gap">
+            <button id="openLegalGuideBtn" class="btn btn-ghost btn-sm" type="button">6284 &amp; Haklar</button>
+            <button id="openEmergencyFromAi" class="btn btn-ghost btn-sm" type="button">Acil Hatlar</button>
+          </div>
+        </div>
+
+        <div class="quick-prompts">
+          <button class="chip-btn" data-prompt="Çok kaygılıyım, kalbim hızlı atıyor ve nefes almakta zorlanıyorum." type="button">Kaygı &amp; Nefes</button>
+          <button class="chip-btn" data-prompt="Evdeki şiddet ve tehdit nedeniyle 6284 uzaklaştırma kararı nasıl alınır?" type="button">6284 Uzaklaştırma</button>
+          <button class="chip-btn" data-prompt="Maddi gelirim yok, sığınma evi ve ücretsiz avukat için nereye başvurabilirim?" type="button">Sığınma &amp; Baro</button>
+          <button class="chip-btn" data-prompt="Şu an kendimi çok yalnız hissediyorum, sadece konuşmaya ihtiyacım var." type="button">Yalnızım</button>
+        </div>
+
+        <div id="aiChatLog" class="chat-log"></div>
+        <div id="aiCrisisCard" class="crisis-alert hidden"></div>
+
+        <form id="aiChatForm" class="chat-input-row">
+          <input id="aiInput" type="text" maxlength="2500" placeholder="İçinden geçenleri veya sormak istediğini yaz..." required />
+          <button type="submit" class="btn btn-primary">Gönder</button>
+        </form>
+        <div class="optional-inline">
+          <label class="inline-check-label muted small">
+            İsteğe bağlı analiz katkısı (hesabına bağlanmaz):
+            <select id="aiRegionSelect">
+              <option value="">Bölge seçme</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <!-- PANEL 3: MUTUAL FRIENDS & DM -->
+      <section id="panel-friends" class="panel">
+        <div class="dm-shell">
+          <div class="dm-sidebar">
+            <h4>Arkadaşlarım</h4>
+            <p class="muted small">DM yalnızca karşılıklı onayla açılır.</p>
+            <div id="friendsList" class="stack-sm"></div>
+
+            <h4 style="margin-top:16px;">Gelen İstekler</h4>
+            <div id="incomingList" class="stack-sm"></div>
+
+            <h4 style="margin-top:16px;">Ortak His Önerileri</h4>
+            <div id="suggestionsList" class="stack-sm"></div>
+          </div>
+
+          <div class="dm-main">
+            <div class="clean-header">
+              <div>
+                <h3 id="dmTitle">Özel Sohbet</h3>
+                <p id="dmSub" class="muted small">Soldan karşılıklı arkadaş olduğun bir kişiyi seç.</p>
+              </div>
+              <div id="dmActions" class="row-gap hidden">
+                <button id="unfriendBtn" class="btn btn-ghost btn-sm" type="button">Çıkar</button>
+                <button id="blockFriendBtn" class="btn btn-panic btn-sm" type="button">Engelle</button>
+              </div>
+            </div>
+            <div id="dmLog" class="chat-log"></div>
+            <form id="dmForm" class="chat-input-row hidden">
+              <input id="dmInput" type="text" maxlength="2000" placeholder="Mesajını yaz..." required />
+              <button type="submit" class="btn btn-primary btn-sm">Gönder</button>
+            </form>
+            <div id="dmFeedback" class="feedback hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 4: QUIET ANALYTICS & RESEARCH PANEL -->
+      <section id="panel-insights" class="panel">
+        <div class="sub-tabs">
+          <button class="sub-tab active" data-subtab="regional" type="button">Bölgesel İhtiyaç Analizi</button>
+          <button class="sub-tab" data-subtab="survey" type="button">Etkililik Ölçümü</button>
+          <button class="sub-tab" data-subtab="settings" type="button">Duygu Modum &amp; Kurallar</button>
+        </div>
+
+        <div id="subtab-regional" class="subpanel active">
+          <div class="clean-header">
+            <p class="muted small">Kullanıcı profilinden ve gönderilerden kopuk, tamamen gönüllü bölgesel istatistikler.</p>
+            <a href="#export-analytics" data-csv-export="analytics" class="btn btn-ghost btn-sm">CSV İndir</a>
+          </div>
+          <form id="contributeForm" class="inline-form">
+            <select id="contribRegion" required><option value="">Bölge seç...</option></select>
+            <select id="contribProvince"><option value="">İl (opsiyonel)</option></select>
+            <select id="contribTopic" required></select>
+            <button type="submit" class="btn btn-primary btn-sm">Anonim Ekle</button>
+          </form>
+          <div id="contribMsg" class="muted small" style="margin:6px 0 14px;"></div>
+
+          <div class="split-2">
+            <div>
+              <h4>Bölge Sıralaması</h4>
+              <div id="regionRankings" class="stack-sm"></div>
+            </div>
+            <div>
+              <h4>Konu Dağılımı &amp; İller</h4>
+              <div id="topicDistribution" class="stack-sm"></div>
+              <hr class="sep" />
+              <div id="provinceRankings" class="stack-sm"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="subtab-survey" class="subpanel">
+          <div class="clean-header">
+            <p class="muted small">Ön-Test / Son-Test etkililik özeti (kod olarak gerçek isim kullanma).</p>
+            <a href="#export-research" data-csv-export="research" class="btn btn-ghost btn-sm">CSV İndir</a>
+          </div>
+          <div class="split-2">
+            <div class="stack-sm">
+              <div id="researchMetrics" class="stack-sm"></div>
+              <hr class="sep" />
+              <div id="researchNotes" class="stack-sm"></div>
+            </div>
+            <form id="surveyForm" class="stack-sm">
+              <label>Anonim Çalışma Kodu (gerçek ad yazma)
+                <input id="surveyCode" type="text" maxlength="24" placeholder="Örn: BULUT77" required />
+              </label>
+              <label>Aşama
+                <select id="surveyPhase">
+                  <option value="pre">Ön-Test (Kullanım Öncesi)</option>
+                  <option value="post">Son-Test (Kullanım Sonrası)</option>
+                </select>
+              </label>
+              <label>1. Dijital güvenlik hissi (1-5)
+                <input id="qSafety" type="number" min="1" max="5" value="4" required />
+              </label>
+              <label>2. Yardım arama cesareti (1-5)
+                <input id="qHelp" type="number" min="1" max="5" value="4" required />
+              </label>
+              <label>3. Yasal hak farkındalığı (1-5)
+                <input id="qLegal" type="number" min="1" max="5" value="4" required />
+              </label>
+              <label>4. Duygusal rahatlama (1-5)
+                <input id="qRelief" type="number" min="1" max="5" value="4" required />
+              </label>
+              <label>Görüşün (isteğe bağlı)
+                <textarea id="surveyNote" rows="2" maxlength="400"></textarea>
+              </label>
+              <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+              <div id="surveyFeedback" class="feedback hidden"></div>
+            </form>
+          </div>
+        </div>
+
+        <div id="subtab-settings" class="subpanel">
+          <div id="moodPanelContent" class="stack-sm" style="margin-bottom:16px;"></div>
+          <hr class="sep" />
+          <div class="row-gap">
+            <button id="openConsentBtn" class="btn btn-ghost btn-sm" type="button">Sözleşme &amp; Gizlilik İlkesi</button>
+            <button id="openCrisisModalBtn" class="btn btn-ghost btn-sm" type="button">Resmî Acil Hatlar</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ======================== COMPOSER MODAL ======================== -->
+  <div id="composerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="composerTitle">
+    <div class="modal-card">
+      <div class="clean-header">
+        <h3 id="composerTitle">Yeni Paylaşım</h3>
+        <button id="closeComposerModal" class="icon-btn" type="button" aria-label="Kapat">×</button>
+      </div>
+
+      <form id="newPostForm" class="stack-sm">
+        <!-- Format switcher -->
+        <div class="format-bar" role="group" aria-label="Paylaşım Türü">
+          <button class="format-btn active" data-ptype="post" type="button">Gönderi</button>
+          <button class="format-btn" data-ptype="forum" type="button">Sohbet Konusu</button>
+          <button class="format-btn" data-ptype="poll" type="button">Anket</button>
+          <button class="format-btn" data-ptype="qa" type="button">Soru / Çözüm</button>
+        </div>
+
+        <div class="split-2">
+          <label>Topluluk / Oda
+            <select id="postRoom" required></select>
+          </label>
+          <label>Şu Anki Hissin
+            <select id="postMood" required></select>
+          </label>
+        </div>
+
+        <label>Başlık
+          <input id="postTitle" type="text" maxlength="120" placeholder="Kısa, anlaşılır bir başlık yaz..." required />
+        </label>
+
+        <label>İçerik (Gerçek isim veya adres yazma)
+          <textarea id="postContent" rows="4" maxlength="4000" placeholder="Konuyu veya düşündüklerini paylaş..." required></textarea>
+        </label>
+
+        <!-- Poll options (visible only when post_type == 'poll') -->
+        <div id="pollBuilder" class="optional-box hidden stack-sm">
+          <strong class="small">Anket Seçenekleri (En az 2, en fazla 4)</strong>
+          <input class="poll-opt-input" type="text" maxlength="80" placeholder="1. Seçenek" />
+          <input class="poll-opt-input" type="text" maxlength="80" placeholder="2. Seçenek" />
+          <input class="poll-opt-input" type="text" maxlength="80" placeholder="3. Seçenek (isteğe bağlı)" />
+          <input class="poll-opt-input" type="text" maxlength="80" placeholder="4. Seçenek (isteğe bağlı)" />
+        </div>
+
+        <div class="optional-box">
+          <span class="muted small">
+            <strong>İsteğe bağlı:</strong> Neredesin? (Sadece anonim analiz içindir, profilde veya gönderide tutulmaz; boş bırakabilirsin.)
+          </span>
+          <div class="split-2" style="margin-top:6px;">
+            <select id="postRegion"><option value="">Paylaşmak istemiyorum</option></select>
+            <select id="postProvince" disabled><option value="">İl (opsiyonel)</option></select>
+          </div>
+        </div>
+
+        <div class="clean-header" style="margin-bottom:0;">
+          <label class="inline-check-label small">Konu:
+            <select id="postNeed"></select>
+          </label>
+          <button type="submit" class="btn btn-primary">Paylaş</button>
+        </div>
+      </form>
+      <div id="postFeedback" class="feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- ======================== NEW ROOM MODAL ======================== -->
+  <div id="roomModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="roomModalTitle">
+    <div class="modal-card modal-sm">
+      <div class="clean-header">
+        <h3 id="roomModalTitle">Yeni Oda Oluştur</h3>
+        <button id="closeRoomModal" class="icon-btn" type="button" aria-label="Kapat">×</button>
+      </div>
+      <form id="newRoomForm" class="stack-sm">
+        <label>Oda Adı
+          <input id="roomTitleInput" type="text" minlength="3" maxlength="36" placeholder="Örn: GeceSohbeti" required />
+        </label>
+        <label>Kısa Açıklama
+          <input id="roomShortInput" type="text" minlength="5" maxlength="140" required />
+        </label>
+        <label>Konu Grubu
+          <select id="roomTopicSelect"></select>
+        </label>
+        <button type="submit" class="btn btn-primary">Odayı Aç</button>
+      </form>
+      <div id="roomFeedback" class="feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- ======================== AUTH & CONSENT MODAL ======================== -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card">
+      <div class="clean-header">
+        <h3 id="authModalTitle">Anonim Giriş</h3>
+        <button id="closeAuthModal" class="icon-btn" type="button" aria-label="Kapat">×</button>
+      </div>
+
+      <div class="auth-switch">
+        <button class="auth-tab active" data-authmode="register" type="button">Yeni Takma Ad</button>
+        <button class="auth-tab" data-authmode="login" type="button">Giriş Yap</button>
+      </div>
+
+      <form id="registerForm" class="stack-sm">
+        <p class="warning-inline small">
+          <strong>Önemli:</strong> Kendi güvenliğin için <strong>gerçek adını, soyadını, telefonunu veya e-postanı kesinlikle yazma</strong>. Tamamen uydurma bir takma ad seç (örn. <em>KuzeyYildizi</em>).
+        </p>
+
+        <div class="split-2">
+          <label>Uydurma Takma Ad
+            <input id="regAlias" type="text" minlength="3" maxlength="24" placeholder="Gerçek adını yazma!" required />
+          </label>
+          <label>Şifre / PIN
+            <input id="regPass" type="password" minlength="4" maxlength="64" placeholder="En az 4 karakter" required />
+          </label>
+        </div>
+        <div class="split-2">
+          <label>Şu Anki Modun
+            <select id="regMood"></select>
+          </label>
+          <label>İlgi Odağın
+            <select id="regNeed"></select>
+          </label>
+        </div>
+
+        <div class="optional-box">
+          <span class="muted small">
+            <strong>İsteğe bağlı:</strong> Neredesin? (Profilinde ve veritabanında hesabına bağlanmaz, istersen boş bırak.)
+          </span>
+          <div class="split-2" style="margin-top:6px;">
+            <select id="regRegion"><option value="">Paylaşmak istemiyorum</option></select>
+            <select id="regProvince" disabled><option value="">İl (opsiyonel)</option></select>
+          </div>
+        </div>
+
+        <div id="consentScrollBox" class="consent-box"></div>
+        <label class="check-row">
+          <input id="regAdult" type="checkbox" required />
+          <span>18 yaş ve üzeri olduğumu beyan ederim.</span>
+        </label>
+        <label class="check-row">
+          <input id="regConsent" type="checkbox" required />
+          <span>Kullanıcı sözleşmesini ve sıfır-kimlik kuralını kabul ediyorum.</span>
+        </label>
+        <button type="submit" class="btn btn-primary">Devam Et</button>
+      </form>
+
+      <form id="loginForm" class="stack-sm hidden">
+        <label>Takma Adın
+          <input id="loginAlias" type="text" required />
+        </label>
+        <label>Şifre / PIN
+          <input id="loginPass" type="password" required />
+        </label>
+        <button type="submit" class="btn btn-primary">Giriş Yap</button>
+      </form>
+
+      <div id="authFeedback" class="feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- ======================== INFO MODAL ======================== -->
+  <div id="infoModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="clean-header">
+        <h3 id="infoModalTitle">Bilgi</h3>
+        <button id="closeInfoModal" class="icon-btn" type="button" aria-label="Kapat">×</button>
+      </div>
+      <div id="infoModalBody" class="stack-sm"></div>
+    </div>
+  </div>
+
+  <!-- ======================== CAMOUFLAGE MODE ======================== -->
+  <div id="camouflageView" class="camouflage hidden" aria-hidden="true">
+    <div class="camo-container">
+      <header class="camo-header">
+        <h1>Ev Usulü Süzme Mercimek Çorbası Tarifi</h1>
+        <p class="camo-meta">Hazırlık: 10 dk · Pişirme: 25 dk · 4 Kişilik</p>
+      </header>
+      <div class="camo-grid">
+        <section>
+          <h2>Malzemeler</h2>
+          <ul>
+            <li>1 su bardağı kırmızı mercimek</li>
+            <li>1 adet kuru soğan, 1 havuç, 1 küçük patates</li>
+            <li>2 yemek kaşığı zeytinyağı, 1 tatlı kaşığı un, zerdeçal, tuz</li>
+            <li>5 su bardağı sıcak su</li>
+          </ul>
+          <h2>Yapılışı</h2>
+          <ol>
+            <li>Doğranmış sebzeleri yağda 3 dakika çevirin.</li>
+            <li>Unu ve mercimeği ekleyip sıcak suyu ilave edin.</li>
+            <li>Sebzeler yumuşayınca el blenderından geçirip sıcak servis yapın.</li>
+          </ol>
+        </section>
+        <aside class="camo-weather">
+          <h3>Günün Hava Durumu</h3>
+          <p>Parçalı bulutlu, akşam saatlerinde serin.</p>
+          <button id="restoreSanctuaryBtn" class="camo-restore-btn" type="button">Tarifleri Yenile</button>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <script src="./static-backend.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

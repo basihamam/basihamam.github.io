@@ -1,0 +1,1228 @@
+/* GuvenliAlan — Static GitHub Pages Demo Backend (localStorage, zero server/IP) */
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "guvenli_alan_static_demo_v1";
+  const SESSION_KEY = "guvenli_alan_static_session_v1";
+  const META = {
+  "ROOMS": [
+    {
+      "slug": "genel",
+      "name": "k/GenelAkis",
+      "title": "Genel Akış",
+      "short": "Gündelik hayat, dertleşme, fikir alma, sohbet ve her türlü paylaşım.",
+      "description": "Belirli bir odaya sıkışmadan her konuda özgürce yazabileceğin ana topluluk akışı.",
+      "default_topic": "duygusal_yalnizlik"
+    },
+    {
+      "slug": "icini-dok",
+      "name": "k/IciniDok",
+      "title": "İçini Dök",
+      "short": "Yargılanmadan, akıl verme baskısı olmadan sadece anlatmak için.",
+      "description": "Günün yükünü, kırgınlıklarını veya aklından geçenleri anonim paylaş.",
+      "default_topic": "duygusal_yalnizlik"
+    },
+    {
+      "slug": "hukuki-haklar",
+      "name": "k/HukukiHaklar",
+      "title": "Hukuki Haklar",
+      "short": "6284, uzaklaştırma, baro adli yardım, boşanma ve yasal yollar.",
+      "description": "Hangi kuruma nasıl başvurulur, haklarımız neler? Bilgi ve deneyim alanı.",
+      "default_topic": "hukuki_destek"
+    },
+    {
+      "slug": "aile-ici-siddet",
+      "name": "k/EvIciDayanisma",
+      "title": "Ev İçi Dayanışma",
+      "short": "Evdeki psikolojik/fiziksel şiddet veya baskıya karşı güvenli çıkış ve destek.",
+      "description": "Ev içinde yaşanan şiddete, tehdide ve baskıya karşı birlik ve yönlendirme odası.",
+      "default_topic": "siddet_guvenlik"
+    },
+    {
+      "slug": "psikolojik-dayanisma",
+      "name": "k/ZihinVeKaygi",
+      "title": "Zihin & Kaygı",
+      "short": "Anksiyete, tükenmişlik, uyku sorunları ve psikolojik rahatlama deneyimleri.",
+      "description": "Kaygı, stres ve depresif dönemlerle baş etme pratikleri ve karşılıklı destek.",
+      "default_topic": "psikolojik_destek"
+    },
+    {
+      "slug": "ekonomik-bagimsizlik",
+      "name": "k/EkonomiVeIs",
+      "title": "Ekonomi & Yeni Başlangıç",
+      "short": "İş bulma, maddi bağımsızlık, barınma ve sosyal destek deneyimleri.",
+      "description": "Kendi ayakları üzerinde durmak, iş/kurs imkanları ve barınma çözümleri.",
+      "default_topic": "ekonomik_barinma"
+    }
+  ],
+  "MOOD_TAGS": [
+    {
+      "key": "sohbet",
+      "label": "Sadece Sohbet / Fikir Alışverişi"
+    },
+    {
+      "key": "yalniz",
+      "label": "Yalnız & Anlaşılmamış"
+    },
+    {
+      "key": "bunaltida",
+      "label": "Kaygılı / Bunaldım"
+    },
+    {
+      "key": "guvensiz",
+      "label": "Tedirgin / Güvensiz"
+    },
+    {
+      "key": "kararli",
+      "label": "Çözüm & Hak Arıyorum"
+    },
+    {
+      "key": "dinleyici",
+      "label": "Dinlemeye & Destek Olmaya Hazırım"
+    }
+  ],
+  "NEED_TAGS": [
+    {
+      "key": "duygusal_yalnizlik",
+      "label": "Sohbet & Akran Dayanışması"
+    },
+    {
+      "key": "psikolojik_destek",
+      "label": "Psikolojik Destek & Kaygı"
+    },
+    {
+      "key": "hukuki_destek",
+      "label": "Hukuki Yol & Başvuru"
+    },
+    {
+      "key": "siddet_guvenlik",
+      "label": "Şiddet & Güvenlik"
+    },
+    {
+      "key": "ekonomik_barinma",
+      "label": "Ekonomik Güçlenme & Barınma"
+    }
+  ],
+  "REGIONS": [
+    {
+      "key": "marmara",
+      "name": "Marmara Bölgesi"
+    },
+    {
+      "key": "ic_anadolu",
+      "name": "İç Anadolu Bölgesi"
+    },
+    {
+      "key": "ege",
+      "name": "Ege Bölgesi"
+    },
+    {
+      "key": "akdeniz",
+      "name": "Akdeniz Bölgesi"
+    },
+    {
+      "key": "karadeniz",
+      "name": "Karadeniz Bölgesi"
+    },
+    {
+      "key": "dogu_anadolu",
+      "name": "Doğu Anadolu Bölgesi"
+    },
+    {
+      "key": "guneydogu_anadolu",
+      "name": "Güneydoğu Anadolu Bölgesi"
+    }
+  ],
+  "PROVINCES_BY_REGION": {
+    "marmara": [
+      "İstanbul",
+      "Bursa",
+      "Kocaeli",
+      "Tekirdağ",
+      "Balıkesir",
+      "Sakarya",
+      "Çanakkale",
+      "Edirne",
+      "Kırklareli",
+      "Yalova",
+      "Bilecik"
+    ],
+    "ic_anadolu": [
+      "Ankara",
+      "Konya",
+      "Kayseri",
+      "Eskişehir",
+      "Sivas",
+      "Kırıkkale",
+      "Aksaray",
+      "Karaman",
+      "Kırşehir",
+      "Niğde",
+      "Nevşehir",
+      "Yozgat",
+      "Çankırı"
+    ],
+    "ege": [
+      "İzmir",
+      "Manisa",
+      "Aydın",
+      "Denizli",
+      "Muğla",
+      "Afyonkarahisar",
+      "Kütahya",
+      "Uşak"
+    ],
+    "akdeniz": [
+      "Antalya",
+      "Adana",
+      "Mersin",
+      "Hatay",
+      "Kahramanmaraş",
+      "Isparta",
+      "Osmaniye",
+      "Burdur"
+    ],
+    "karadeniz": [
+      "Samsun",
+      "Trabzon",
+      "Ordu",
+      "Zonguldak",
+      "Tokat",
+      "Çorum",
+      "Amasya",
+      "Giresun",
+      "Rize",
+      "Kastamonu",
+      "Düzce",
+      "Bolu",
+      "Karabük",
+      "Sinop",
+      "Bartın",
+      "Artvin",
+      "Gümüşhane",
+      "Bayburt"
+    ],
+    "dogu_anadolu": [
+      "Erzurum",
+      "Malatya",
+      "Van",
+      "Elazığ",
+      "Ağrı",
+      "Kars",
+      "Erzincan",
+      "Muş",
+      "Bitlis",
+      "Hakkâri",
+      "Iğdır",
+      "Bingöl",
+      "Tunceli",
+      "Ardahan"
+    ],
+    "guneydogu_anadolu": [
+      "Gaziantep",
+      "Şanlıurfa",
+      "Diyarbakır",
+      "Mardin",
+      "Batman",
+      "Adıyaman",
+      "Siirt",
+      "Şırnak",
+      "Kilis"
+    ]
+  },
+  "EMERGENCY_CONTACTS": [
+    {
+      "name": "112 Acil Çağrı Merkezi",
+      "contact": "112",
+      "scope": "Anlık fiziksel tehlike, yaralanma, acil polis/jandarma/ambulans",
+      "note": "7/24 ücretsiz. Konuşamıyorsanız çağrıyı açık bırakın veya mesaj/KADES kullanın."
+    },
+    {
+      "name": "KADES (Kadın Acil Destek Uygulaması)",
+      "contact": "Mobil Uygulama (T.C. İçişleri Bakanlığı)",
+      "scope": "Tek dokunuşla en yakın kolluk ekibini konuma yönlendirme",
+      "note": "Telefonunuzda konum açıkken tek tuşla resmi acil müdahale ekibi çağırır."
+    },
+    {
+      "name": "Alo 183 Sosyal Destek Hattı",
+      "contact": "183",
+      "scope": "Aile ve Sosyal Hizmetler Bakanlığı 7/24 şiddet, kadın, çocuk ve psikososyal destek",
+      "note": "Ücretsizdir; ŞÖNİM ve sığınma evi süreçleri için doğrudan yönlendirme yapar."
+    },
+    {
+      "name": "ŞÖNİM (Şiddet Önleme ve İzleme Merkezi)",
+      "contact": "81 İl Müdürlükleri / Alo 183 üzerinden",
+      "scope": "Geçici barınma (konukevi), psikolojik destek, hukuki rehberlik, maddi yardım koordinasyonu",
+      "note": "Gizlilik esaslıdır; kimlik bilgileriniz koruma altına alınabilir."
+    },
+    {
+      "name": "Baro Kadın Hakları Merkezleri & Adli Yardım",
+      "contact": "Bulunduğunuz ilin Barosu",
+      "scope": "Maddi imkanı olmayanlar için ücretsiz avukat görevlendirmesi",
+      "note": "6284 tedbir kararları ve boşanma/velayet davaları için adli yardım talep edebilirsiniz."
+    }
+  ],
+  "LEGAL_PATHWAYS": [
+    {
+      "id": "kanun-6284",
+      "title": "6284 Sayılı Kanun Kapsamında Korunma & Uzaklaştırma",
+      "who": "Ev içi şiddete, tehdide, ısrarlı takibe veya psikolojik/ekonomik baskıya maruz kalan her kadın",
+      "steps": [
+        "Şiddete uğradığınızda veya tehdit altındayken en yakın Polis Merkezi, Jandarma Karakolu, Cumhuriyet Başsavcılığı, ŞÖNİM veya doğrudan Aile Mahkemesine başvurabilirsiniz.",
+        "6284 kapsamında acil tedbir kararları için BELGE VEYA TANIK ZORUNLULUĞU YOKTUR; beyanınız esas alınarak gecikmeksizin koruyucu karar verilebilir.",
+        "Aile Mahkemesinden failin ortak konuttan uzaklaştırılması, size ve çocuklarınıza yaklaşmaması, iletişim araçlarıyla rahatsız etmemesi (önleyici tedbir) talep edilebilir.",
+        "Başvurular ücretsizdir ve kimlik/adres bilgilerinizin gizlenmesini talep edebilirsiniz."
+      ]
+    },
+    {
+      "id": "delil-guvenligi",
+      "title": "Darp Raporu ve Dijital Delil Güvenliği",
+      "who": "Gelecekteki hukuki süreçler için kendini güvenceye almak isteyenler",
+      "steps": [
+        "Fiziksel şiddet sonrası en yakın devlet hastanesi acil servisine giderek adli/darp raporu alabilirsiniz (hastane polisi durumu kaydeder).",
+        "Tehdit, hakaret veya ısrarlı takip içeren mesajların ekran görüntülerini tarih/saat ve gönderen numarası görünecek şekilde saklayın; güvenli bir yedek e-postaya veya güvendiğiniz bir yakına iletin.",
+        "Telefonunuzun izlendiğinden şüpheleniyorsanız ortak kullanılan cihazlarda konum paylaşımını ve ortak hesap senkronizasyonunu kontrol edin; platformumuzda üstteki 'Hızlı Gizlen (ESC)' butonunu kullanabilirsiniz."
+      ]
+    },
+    {
+      "id": "siginma-ve-maddi",
+      "title": "Barınma (Konukevi), Çocuklar ve Ekonomik Destek",
+      "who": "Evden güvenli ayrılma planı yapan veya maddi desteği olmayan kadınlar",
+      "steps": [
+        "Alo 183 veya doğrudan ilinizdeki ŞÖNİM üzerinden gizli adresli Kadın Konukevlerine yerleştirme talep edebilirsiniz.",
+        "Çocuklarınızla birlikte başvurduğunuzda yaş sınırları dahilinde çocuklarınız da sizinle konukevinde kalabilir.",
+        "Kaymakamlık Sosyal Yardımlaşma ve Dayanışma Vakıfları (SYDV) ile Aile ve Sosyal Hizmetler İl Müdürlüklerinden acil nakdi yardım ve geçici maddi destek yolları hakkında bilgi alabilirsiniz.",
+        "Geliriniz yoksa il barosunun Adli Yardım Bürosundan ücretsiz avukat talep ederek nafaka, velayet veya boşanma sürecini başlatabilirsiniz."
+      ]
+    }
+  ],
+  "CONSENT_TEXT": "1. TAKMA AD VE GİZLİLİK KURALI: Kayıt olurken KESİNLİKLE gerçek adınızı, soyadınızı, telefon numaranızı veya e-posta adresinizi yazmayın. Tamamen hayali bir takma ad seçin.\n2. SIFIR KONUM / SIFIR IP İLKESİ: Sunucuda IP adresiniz ve konumunuz tutulmaz. İsteğe bağlı olarak seçeceğiniz il/bölge bilgisi profilinizde veya gönderinizde saklanmaz; yalnızca anonim ihtiyaç analizinde toplu sayaç olarak kullanılır.\n3. TIBBİ VE HUKUKİ SINIR: Bu platform ve içindeki yapay zekâ asistanı bir psikolog, doktor veya avukat değildir; tıbbi tanı ya da tedavi sunmaz. Acil tehlike anında 112, Alo 183 veya KADES üzerinden resmi birimlere ulaşın.\n4. KARŞILIKLI RIZA KURALI: Platformda takipçi sistemi yoktur. Özel mesajlaşma (DM) yalnızca iki kullanıcının birbirini karşılıklı arkadaş olarak onaylaması hâlinde açılır.\n5. GÖNÜLLÜ KATILIM (18+): 18 yaş ve üzeri olduğumu, küfür ve aşağılayıcı dil kullanmayacağımı ve anonim toplu istatistiklerin bilimsel çalışmada değerlendirilmesini kabul ediyorum."
+};
+
+  const VALID_MOODS = new Set(META.MOOD_TAGS.map((m) => m.key));
+  const VALID_NEEDS = new Set(META.NEED_TAGS.map((n) => n.key));
+  const VALID_POST_TYPES = new Set(["post", "forum", "poll", "qa"]);
+  const VALID_REGIONS = new Set(META.REGIONS.map((r) => r.key));
+
+  const TR_FOLD_MAP = {
+    "ç": "c", "ğ": "g", "ı": "i", "İ": "i", "I": "i", "ö": "o", "ş": "s", "ü": "u",
+    "Ç": "c", "Ğ": "g", "Ö": "o", "Ş": "s", "Ü": "u",
+    "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s",
+  };
+
+  const PROFANITY_PATTERNS = [
+    /\bamk\b/, /\baq\b/, /\bmq\b/, /\bsik(?:tir|im|eyim|er|ik|is|me)\b/,
+    /\byarrak\b/, /\byarak\b/, /\borospu\b/, /\bkaltak\b/, /\bsurtuk\b/,
+    /\bkahpe\b/, /\bpezevenk\b/, /\bpic(?:lik)?\b/, /\bgavat\b/,
+    /\bgot(?:veren|un|u|e)\b/, /\baptal\b/, /\bgerizekali\b/, /\bmal\s+misin\b/,
+    /\bsalak\b/, /\bembesil\b/, /\bdefol\b/, /\bgebersin\b/, /\bgeber\b/,
+  ];
+
+  const VICTIM_BLAMING_PATTERNS = [
+    /sen\s+hak\s*ettin/, /hak\s*etmissin/, /kendi\s+dusen\s+aglamaz/,
+    /kocandir\s+dover/, /kocan(?:dir)?\s+ne\s+yapsa/, /kadin\s+dedigin\s+sus/,
+    /yuvani\s+yikma/, /abartiyorsun/, /suc\s+sende/, /kiskirtmissin/,
+    /yalanci(?:sin)?/, /erkekler\s+boyledir\s+katlan/, /disari\s+cikmasaydin/,
+  ];
+
+  const URGENT_DANGER_PATTERNS = [
+    /su\s*an\s+(?:vuruyor|dovuyor|bagiriyor|tehdit\s+ediyor)/,
+    /kapiyi\s+(?:kiriyor|zorluyor)/, /beni\s+oldur(?:ecek|ur)/, /oldurecek/,
+    /(?:bicak|silah|tufek)\s*(?:cekti|almis|var|la)/, /kaniyor/, /kilitledi/,
+    /kacamiyorum/, /intihar/, /kendime\s+zarar/, /yasamak\s+istemiyorum/,
+    /canima\s+kiy/, /olmek\s+istiyorum/,
+  ];
+
+  const ELEVATED_RISK_PATTERNS = [
+    /siddet\s+(?:goruyorum|uyguluyor|var)/, /tehdit\s+ediyor/, /dovuyor/,
+    /vurdu/, /korkuyorum/, /guvende\s+degilim/, /takip\s+ediyor/,
+    /israrli\s+takip/, /uzaklastirma/, /darp/, /siginma/, /konukevi/,
+    /evden\s+(?:cikmak|kacmak)/,
+  ];
+
+  const TOPIC_KEYWORDS = {
+    siddet_guvenlik: ["siddet", "darp", "vurdu", "dov", "tehdit", "kilit", "bicak", "korkuyorum", "guvensiz", "takip", "taciz", "kades", "kapida", "zorluyor", "cikis plani"],
+    hukuki_destek: ["6284", "mahkeme", "uzaklastirma", "avukat", "baro", "adli yardim", "dava", "bosanma", "velayet", "nafaka", "sikayet", "savcilik", "karakol", "rapor", "delil", "yasal", "kanun", "haklar"],
+    ekonomik_barinma: ["para", "ekonomik", "maddi", "is", "calisma", "maas", "kira", "siginma", "konukevi", "barinma", "kalacak yer", "sonim", "yardim vakfi", "cocuklarla"],
+    psikolojik_destek: ["anksiyete", "kaygi", "panik", "nefes", "depresyon", "uyuyamiyorum", "aglamak", "tukenmislik", "travma", "stres", "titriyorum", "kalbim", "psikolojik", "korku"],
+    duygusal_yalnizlik: ["yalniz", "dinle", "icimi dokmek", "kimsem yok", "anlasilmak", "sohbet", "dertles", "destek", "sarilmak", "yorgunum"],
+  };
+
+  function nowIso() {
+    return new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00");
+  }
+
+  function normalizeTurkish(text) {
+    const folded = String(text || "").replace(/[çğıİIöşüÇĞÖŞÜ013457@$]/g, (ch) => TR_FOLD_MAP[ch] || ch).toLowerCase();
+    const deob = folded.replace(/(?<=\w)[.*_\-/\\]+(?=\w)/g, "");
+    return deob.replace(/\s+/g, " ").trim();
+  }
+
+  function detectCrisis(text) {
+    const norm = normalizeTurkish(text);
+    for (const pat of URGENT_DANGER_PATTERNS) if (pat.test(norm)) return "urgent_danger";
+    for (const pat of ELEVATED_RISK_PATTERNS) if (pat.test(norm)) return "elevated_risk";
+    return "normal";
+  }
+
+  function classifyTopic(text, fallback = "psikolojik_destek") {
+    const norm = normalizeTurkish(text);
+    let bestTopic = fallback;
+    let bestScore = 0;
+    for (const [topic, words] of Object.entries(TOPIC_KEYWORDS)) {
+      let score = 0;
+      for (const w of words) if (norm.includes(w)) score += 1;
+      if (score > bestScore) { bestScore = score; bestTopic = topic; }
+    }
+    return bestTopic;
+  }
+
+  function moderateText(text, context = "comment") {
+    const norm = normalizeTurkish(text);
+    const crisis_level = detectCrisis(text);
+    const detected_topic = classifyTopic(text);
+    if (!norm) return { allowed: false, reason: "Boş içerik gönderilemez.", category: "empty", crisis_level, detected_topic };
+    for (const pat of PROFANITY_PATTERNS) {
+      if (pat.test(norm)) {
+        return {
+          allowed: false,
+          reason: "Platformumuzda küfür, hakaret ve aşağılayıcı ifadeler kesinlikle engellenir. Lütfen saygılı ve güvenli bir dil kullan.",
+          category: "profanity_or_abuse",
+          crisis_level,
+          detected_topic,
+        };
+      }
+    }
+    if (["comment", "dm", "request", "alias"].includes(context)) {
+      for (const pat of VICTIM_BLAMING_PATTERNS) {
+        if (pat.test(norm)) {
+          return {
+            allowed: false,
+            reason: "Kurbanı suçlayan, küçümseyen veya baskıyı normalleştiren ifadeler bu güvenli alanda paylaşılamaz.",
+            category: "victim_blaming",
+            crisis_level,
+            detected_topic,
+          };
+        }
+      }
+    }
+    return { allowed: true, reason: "ok", category: "clean", crisis_level, detected_topic };
+  }
+
+  function slugifyRoom(name) {
+    return String(name || "")
+      .replace(/[çğıİöşüÇĞÖŞÜ]/g, (ch) => TR_FOLD_MAP[ch] || ch)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32);
+  }
+
+  function demoHash(passcode) {
+    let h = 2166136261;
+    const s = "guvenlialan-demo:" + String(passcode);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(16);
+  }
+
+  function urgentBannerText() {
+    return (
+      "ACİL GÜVENLİK ÖNCELİĞİ: Şu an anlık fiziksel tehlike, şiddet veya kendine zarar verme riski altında olabilirsin. Ben bir yapay zekâ rehberiyim ve profesyonel müdahale yerine geçemem; güvenliğin her şeyden önemli:\n" +
+      "• Acil tehlike için hemen **112**'yi ara (konuşamıyorsan çağrıyı açık bırakabilir veya KADES kullanabilirsin).\n" +
+      "• **KADES** uygulamasıyla tek tuşla konumuna en yakın polis/jandarma ekibini çağırabilirsin.\n" +
+      "• **Alo 183** (7/24 ücretsiz Sosyal Destek Hattı) üzerinden hemen ŞÖNİM ve sığınma yönlendirmesi alabilirsin.\n" +
+      "• Gerekirse sağ üstteki **Hızlı Gizlen (ESC)** butonuna basarak ekranı gizleyebilirsin."
+    );
+  }
+
+  function generateAssistantReply(userMessage) {
+    const crisis_level = detectCrisis(userMessage);
+    const detected_topic = classifyTopic(userMessage);
+    const norm = normalizeTurkish(userMessage);
+    const parts = [];
+
+    if (crisis_level === "urgent_danger") {
+      parts.push(urgentBannerText());
+      parts.push("Eğer şu an kapıyı kilitleyip güvenli bir odaya geçebiliyorsan önce fiziksel alanını güvenliğe al, telefonunu ve mümkünse kimliğini yanında tut. Hazır olduğunda buradayım; ama lütfen önce 112 veya KADES'e dokun.");
+      return { reply: parts.join("\n\n"), triage_level: crisis_level, detected_topic, engine: "pfa_guidance_engine", emergency_contacts: META.EMERGENCY_CONTACTS };
+    }
+    if (crisis_level === "elevated_risk") {
+      parts.push("Anlattıkların çok ağır ve korkutucu olabilir; ama yaşadığın hiçbir baskı ya da şiddet senin suçun değil ve yalnız değilsin.");
+    }
+    if (detected_topic === "hukuki_destek" || ["6284", "uzaklastirma", "avukat", "sikayet", "rapor", "hak"].some((w) => norm.includes(w))) {
+      const s = META.LEGAL_PATHWAYS[0].steps;
+      parts.push(`**Hukuki Yol Haritası (6284 Sayılı Kanun & Ücretsiz Destek):**\n1. ${s[0]}\n2. ${s[1]}\n3. ${s[2]}\n• Ücretsiz avukat için bulunduğun ilin **Baro Adli Yardım Bürosu**na, barınma ve psikososyal destek için **Alo 183 / ŞÖNİM**'e başvurabilirsin.`);
+    } else if (detected_topic === "ekonomik_barinma" || ["para", "siginma", "konukevi", "ev", "kalacak", "maddi"].some((w) => norm.includes(w))) {
+      const s = META.LEGAL_PATHWAYS[2].steps;
+      parts.push(`**Barınma ve Ekonomik Güvence Adımları:**\n• ${s[0]}\n• ${s[1]}\n• ${s[2]}\n• İstersen ayrıca odalardaki kadınların paylaştığı deneyimlere göz atabilir, benzer süreçten geçmiş biriyle karşılıklı rızayla arkadaş olup konuşabilirsin.`);
+    } else if (detected_topic === "siddet_guvenlik") {
+      const s = META.LEGAL_PATHWAYS[1].steps;
+      parts.push(`**Güvenli Çıkış ve Hazırlık Önerileri:**\n• ${s[0]}\n• ${s[1]}\n• Acil bir durumda evden çıkman gerekirse kimlik, temel ilaçlar, biraz nakit ve varsa çocukların belgelerini küçük bir çantada ayrı tutmak elini güçlendirir.\n• Her zaman **Alo 183**, **KADES** ve **112**'ye ücretsiz ulaşabilirsin.`);
+    } else if (detected_topic === "psikolojik_destek" || ["kaygi", "panik", "nefes", "uyuyamiyorum", "stres", "titriyorum", "bunald"].some((w) => norm.includes(w))) {
+      parts.push("Şu an bedeninin alarm modunda olması çok anlaşılır. Beraber sinir sistemini biraz yatıştırmak ister misin? (Bu bir psikolojik ilk yardım egzersizidir, tıbbi tedavi yerine geçmez.)\n\n**60 Saniyelik Topraklama (5-4-3-2-1 Tekniği):**\n• Burnundan **4 saniye** nefes al, **4 saniye** tut, ağzından yavaşça **6 saniye** ver.\n• Çevrende görebildiğin **5 nesneyi**, dokunabildiğin **4 yüzeyi**, duyabildiğin **3 sesi** sessizce isimlendir. Şu an buradasın ve bu an geçici.");
+    } else {
+      parts.push("Seni yargılamadan dinliyorum. Bazen her şeyi tek başına sırtlamak insanı çok tüketir; burada duygularını saklamak ya da güçlü görünmek zorunda değilsin.");
+      parts.push("İstersen şu an seni en çok yoran şeyin **duygusal yükü** mü, **ev içi güvenlik** mi, yoksa **hukuki/maddi hakların** mı olduğunu söyle; adım adım birlikte düzenleyelim.");
+    }
+    parts.push("_Not: Ben bir psikolog veya avukat değilim; psikolojik ilk yardım ve resmi başvuru kanalları konusunda rehberlik sunan bir yapay zekâ asistanıyım._");
+    return { reply: parts.join("\n\n"), triage_level: crisis_level, detected_topic, engine: "pfa_guidance_engine", emergency_contacts: crisis_level !== "normal" ? META.EMERGENCY_CONTACTS : [] };
+  }
+
+  function createSeedState() {
+    const t = "2026-12-11T05:15:47+00:00";
+    const h = demoHash("1234");
+    return {
+      seq: { user: 4, post: 5, comment: 4, opt: 4, fr: 1, dm: 2, rep: 0, ai: 0, survey: 6, reg: 13 },
+      rooms: META.ROOMS.map((r) => ({ ...r, created_by: null, created_at: t })),
+      users: [
+        { id: 1, alias: "GeceMavisi", passcode_hash: h, mood_tag: "kararli", need_tag: "hukuki_destek", bio_note: "6284 konusunda kendi yaşadıklarımı paylaşabilirim.", consent_accepted: 1, is_adult_confirmed: 1, created_at: t },
+        { id: 2, alias: "KahveKokusu", passcode_hash: h, mood_tag: "dinleyici", need_tag: "duygusal_yalnizlik", bio_note: "Gündelik sohbet ve yargısız dinleme için buradayım.", consent_accepted: 1, is_adult_confirmed: 1, created_at: t },
+        { id: 3, alias: "EkimRuzgari", passcode_hash: h, mood_tag: "bunaltida", need_tag: "ekonomik_barinma", bio_note: "Yeni bir iş ve düzen kurma sürecindeyim.", consent_accepted: 1, is_adult_confirmed: 1, created_at: t },
+        { id: 4, alias: "DefneDalim", passcode_hash: h, mood_tag: "guvensiz", need_tag: "siddet_guvenlik", bio_note: "Yalnız olmadığımı bilmeye ihtiyacım var.", consent_accepted: 1, is_adult_confirmed: 1, created_at: t },
+      ],
+      posts: [
+        { id: 1, author_id: 2, room_slug: "genel", post_type: "forum", title: "Gece uyuyamayanlar ve kafası dolu olanlar burada buluşsun", content: "Bazen insanın tek istediği uzun uzun anlatmak değil, uyanık olan başka birilerinin de orada olduğunu bilip altta iki satır sohbet etmek. Bugün aklından ne geçiyor?", mood_tag: "sohbet", need_tag: "duygusal_yalnizlik", crisis_flag: 0, support_count: 16, created_at: t },
+        { id: 2, author_id: 1, room_slug: "hukuki-haklar", post_type: "qa", title: "6284 uzaklaştırma başvurusu düşündüğümden daha hızlı ilerledi — sorusu olan?", content: "Uzun süre 'elimde belge yok, beni dinlemezler' diye korkmuştum. Aile mahkemesine gittiğimde beyanımın esas alındığını ve gizlilik talebinde bulunabileceğimi öğrendim. Süreci merak edenler aşağıya yazabilir.", mood_tag: "kararli", need_tag: "hukuki_destek", crisis_flag: 0, support_count: 21, created_at: t },
+        { id: 3, author_id: 3, room_slug: "genel", post_type: "poll", title: "Zihnin çok dolduğunda seni en hızlı ne biraz olsun sakinleştiriyor?", content: "Herkesin yöntemi farklı oluyor; fikir olsun diye küçük bir oylama açtım, başka fikri olan aşağıya yazsın.", mood_tag: "sohbet", need_tag: "psikolojik_destek", crisis_flag: 0, support_count: 11, created_at: t },
+        { id: 4, author_id: 4, room_slug: "aile-ici-siddet", post_type: "post", title: "Evdeki sürekli bağırma ve tehdit yüzünden uyuyamıyorum", content: "Fiziksel bir şey olmasa da kapı çarpma, hakaret ve 'nereye gidebilirsin ki' baskısı yüzünden kalbim sürekli hızlı atıyor. Çıkış planı yaparken nereden başlamalıyım, küçük çanta hazırlayan oldu mu?", mood_tag: "guvensiz", need_tag: "siddet_guvenlik", crisis_flag: 0, support_count: 15, created_at: t },
+        { id: 5, author_id: 3, room_slug: "ekonomik-bagimsizlik", post_type: "qa", title: "Sıfırdan maddi düzen kuran kadınlar ilk adımı nasıl attı?", content: "Çalışmama izin verilmediği için birikimim yok ama baro adli yardım ve ŞÖNİM destekleriyle başlayan kadınların hikayelerini okumak umut veriyor. Uzaktan iş veya kurs deneyimi olanlar yazabilir mi?", mood_tag: "bunaltida", need_tag: "ekonomik_barinma", crisis_flag: 0, support_count: 9, created_at: t },
+      ],
+      poll_options: [
+        { id: 1, post_id: 3, label: "Kulaklık takıp yürüyüş yapmak", vote_count: 11 },
+        { id: 2, post_id: 3, label: "Burada anonim yazıp içimi dökmek", vote_count: 14 },
+        { id: 3, post_id: 3, label: "Sıcak duş ve sessiz karanlık oda", vote_count: 8 },
+        { id: 4, post_id: 3, label: "Nefes egzersizi / müzik dinlemek", vote_count: 6 },
+      ],
+      poll_votes: [],
+      post_supports: [],
+      comments: [
+        { id: 1, post_id: 1, author_id: 3, parent_id: null, content: "Ben de hâlâ uyanığım, çay demledim sessizce oturuyorum.", helpful_count: 2, created_at: t },
+        { id: 2, post_id: 1, author_id: 2, parent_id: 1, content: "Hoş geldin, benim de kafam susmuyor bugün ama yalnız olmamak iyi geldi.", helpful_count: 1, created_at: t },
+        { id: 3, post_id: 1, author_id: 4, parent_id: null, content: "Buradaki sakinlik o kadar iyi ki, kimse bağırmıyor.", helpful_count: 0, created_at: t },
+        { id: 4, post_id: 2, author_id: 2, parent_id: null, content: "Aile mahkemesi kalemine dilekçe verirken adres gizliliği talep etmek özellikle çok önemliymiş, paylaşımın için teşekkürler.", helpful_count: 5, created_at: t },
+      ],
+      comment_helpful: [],
+      friend_requests: [
+        { id: 1, sender_id: 1, receiver_id: 2, intro_note: "Yazdıkların çok iyi geldi, istersen konuşabiliriz.", status: "accepted", created_at: t },
+      ],
+      friendships: [{ user_a: 1, user_b: 2, created_at: t }],
+      direct_messages: [
+        { id: 1, sender_id: 1, receiver_id: 2, content: "Merhaba, kabul ettiğin için teşekkürler. Bugün nasıl gidiyor?", created_at: t },
+        { id: 2, sender_id: 2, receiver_id: 1, content: "Selam! Burada takma adla bile gerçek bir nefes alanı olması çok iyi hissettiriyor.", created_at: t },
+      ],
+      blocks: [],
+      reports: [],
+      ai_messages: [],
+      regional_stats: [
+        { id: 1, region_key: "marmara", province_name: "İstanbul", topic_key: "psikolojik_destek", entry_count: 18 },
+        { id: 2, region_key: "marmara", province_name: "İstanbul", topic_key: "hukuki_destek", entry_count: 14 },
+        { id: 3, region_key: "marmara", province_name: "Bursa", topic_key: "siddet_guvenlik", entry_count: 8 },
+        { id: 4, region_key: "ic_anadolu", province_name: "Ankara", topic_key: "hukuki_destek", entry_count: 13 },
+        { id: 5, region_key: "ic_anadolu", province_name: "Konya", topic_key: "ekonomik_barinma", entry_count: 9 },
+        { id: 6, region_key: "ege", province_name: "İzmir", topic_key: "psikolojik_destek", entry_count: 12 },
+        { id: 7, region_key: "ege", province_name: "İzmir", topic_key: "duygusal_yalnizlik", entry_count: 7 },
+        { id: 8, region_key: "akdeniz", province_name: "Adana", topic_key: "siddet_guvenlik", entry_count: 10 },
+        { id: 9, region_key: "akdeniz", province_name: "Antalya", topic_key: "ekonomik_barinma", entry_count: 6 },
+        { id: 10, region_key: "karadeniz", province_name: "Samsun", topic_key: "hukuki_destek", entry_count: 7 },
+        { id: 11, region_key: "dogu_anadolu", province_name: "Erzurum", topic_key: "ekonomik_barinma", entry_count: 8 },
+        { id: 12, region_key: "guneydogu_anadolu", province_name: "Gaziantep", topic_key: "siddet_guvenlik", entry_count: 11 },
+        { id: 13, region_key: "guneydogu_anadolu", province_name: "Diyarbakır", topic_key: "hukuki_destek", entry_count: 9 },
+      ],
+      effectiveness_surveys: [
+        { id: 1, anonymous_code: "KAT-101", phase: "pre", safety_score: 2, help_seeking_score: 2, legal_awareness_score: 2, emotional_relief_score: 2, feedback_note: "Korkuyordum, nereye yazacağımı bilmiyordum.", created_at: t },
+        { id: 2, anonymous_code: "KAT-101", phase: "post", safety_score: 5, help_seeking_score: 4, legal_awareness_score: 5, emotional_relief_score: 4, feedback_note: "6284 bilgisini ve yargısız ortamı görünce rahatladım.", created_at: t },
+        { id: 3, anonymous_code: "KAT-102", phase: "pre", safety_score: 3, help_seeking_score: 2, legal_awareness_score: 1, emotional_relief_score: 2, feedback_note: "", created_at: t },
+        { id: 4, anonymous_code: "KAT-102", phase: "post", safety_score: 4, help_seeking_score: 5, legal_awareness_score: 4, emotional_relief_score: 4, feedback_note: "Karşılıklı arkadaşlık olmadan DM gelmemesi güvende hissettirdi.", created_at: t },
+        { id: 5, anonymous_code: "KAT-103", phase: "pre", safety_score: 2, help_seeking_score: 3, legal_awareness_score: 2, emotional_relief_score: 2, feedback_note: "", created_at: t },
+        { id: 6, anonymous_code: "KAT-103", phase: "post", safety_score: 4, help_seeking_score: 4, legal_awareness_score: 4, emotional_relief_score: 5, feedback_note: "Hızlı gizlen butonu evde içimi rahatlattı.", created_at: t },
+      ],
+    };
+  }
+
+  let memoryDb = null;
+  let memorySessionUid = null;
+
+  function loadDb() {
+    if (typeof localStorage !== "undefined") {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_e) {}
+      const seeded = createSeedState();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+    if (!memoryDb) memoryDb = createSeedState();
+    return memoryDb;
+  }
+
+  function saveDb(db) {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    } else {
+      memoryDb = db;
+    }
+  }
+
+  function getSessionUid() {
+    if (typeof localStorage !== "undefined") {
+      const v = localStorage.getItem(SESSION_KEY);
+      return v ? Number(v) : null;
+    }
+    return memorySessionUid;
+  }
+
+  function setSessionUid(uid) {
+    if (typeof localStorage !== "undefined") {
+      if (uid == null) localStorage.removeItem(SESSION_KEY);
+      else localStorage.setItem(SESSION_KEY, String(uid));
+    } else {
+      memorySessionUid = uid == null ? null : Number(uid);
+    }
+  }
+
+  function publicUser(u) {
+    if (!u) return null;
+    return { id: u.id, alias: u.alias, mood_tag: u.mood_tag, need_tag: u.need_tag, bio_note: u.bio_note, created_at: u.created_at };
+  }
+
+  function currentUser(db) {
+    const uid = getSessionUid();
+    if (!uid) return null;
+    return db.users.find((u) => u.id === uid) || null;
+  }
+
+  function requireUser(db) {
+    const u = currentUser(db);
+    if (!u) throw new Error("Devam etmek için anonim giriş yapmalısın.");
+    return u;
+  }
+
+  function isBlocked(db, a, b) {
+    return db.blocks.some((bl) => (bl.blocker_id === a && bl.blocked_id === b) || (bl.blocker_id === b && bl.blocked_id === a));
+  }
+
+  function areFriends(db, a, b) {
+    const low = a < b ? a : b;
+    const high = a < b ? b : a;
+    return db.friendships.some((f) => f.user_a === low && f.user_b === high);
+  }
+
+  function incrementRegionalStat(db, regionKey, topicKey, provinceName = "") {
+    if (!VALID_REGIONS.has(regionKey)) return false;
+    const topic = VALID_NEEDS.has(topicKey) ? topicKey : "psikolojik_destek";
+    const allowedProvs = META.PROVINCES_BY_REGION[regionKey] || [];
+    const prov = allowedProvs.includes(provinceName) ? provinceName : "";
+    const existing = db.regional_stats.find((r) => r.region_key === regionKey && r.province_name === prov && r.topic_key === topic);
+    if (existing) existing.entry_count += 1;
+    else {
+      db.seq.reg += 1;
+      db.regional_stats.push({ id: db.seq.reg, region_key: regionKey, province_name: prov, topic_key: topic, entry_count: 1 });
+    }
+    return true;
+  }
+
+  function enrichPost(db, p, me) {
+    const author = db.users.find((u) => u.id === p.author_id);
+    const room = db.rooms.find((r) => r.slug === p.room_slug);
+    const opts = db.poll_options.filter((o) => o.post_id === p.id).map((o) => ({ ...o }));
+    const userVote = me ? db.poll_votes.find((v) => v.post_id === p.id && v.user_id === me.id) : null;
+    const iSupported = me ? db.post_supports.some((s) => s.post_id === p.id && s.user_id === me.id) : false;
+    let score = 0;
+    if (me) {
+      if (p.need_tag === me.need_tag) score += 3;
+      if (p.mood_tag === me.mood_tag) score += 2;
+      if (me.mood_tag === "dinleyici" && ["guvensiz", "bunaltida", "yalniz"].includes(p.mood_tag)) score += 3;
+      if (["guvensiz", "bunaltida", "yalniz"].includes(me.mood_tag) && p.mood_tag === "dinleyici") score += 2;
+    }
+    return {
+      ...p,
+      author_alias: author ? author.alias : "Anonim",
+      author_mood: author ? author.mood_tag : "sohbet",
+      room_name: room ? room.name : p.room_slug,
+      room_title: room ? room.title : p.room_slug,
+      comment_count: db.comments.filter((c) => c.post_id === p.id).length,
+      i_supported: iSupported,
+      poll_options: opts,
+      poll_total_votes: opts.reduce((s, o) => s + o.vote_count, 0),
+      user_vote_option_id: userVote ? userVote.option_id : null,
+      match_score: score,
+    };
+  }
+
+  function fetchComments(db, postId, me) {
+    const rows = db.comments
+      .filter((c) => c.post_id === postId && (!me || !isBlocked(db, me.id, c.author_id)))
+      .sort((a, b) => a.id - b.id);
+    return rows.map((c, idx) => {
+      const author = db.users.find((u) => u.id === c.author_id);
+      const parent = c.parent_id ? db.comments.find((pc) => pc.id === c.parent_id) : null;
+      const pAuthor = parent ? db.users.find((u) => u.id === parent.author_id) : null;
+      return {
+        ...c,
+        author_alias: author ? author.alias : "Anonim",
+        author_mood: author ? author.mood_tag : "sohbet",
+        parent_alias: pAuthor ? pAuthor.alias : null,
+        parent_excerpt: parent ? parent.content.slice(0, 80) : null,
+        entry_no: idx + 1,
+        i_helpful: me ? db.comment_helpful.some((h) => h.comment_id === c.id && h.user_id === me.id) : false,
+      };
+    });
+  }
+
+  function buildRegionalAnalytics(db) {
+    const regionLabels = Object.fromEntries(META.REGIONS.map((r) => [r.key, r.name]));
+    const topicLabels = Object.fromEntries(META.NEED_TAGS.map((n) => [n.key, n.label]));
+    const regTotals = {};
+    const topicByReg = {};
+    const provTotals = {};
+    const topicTotals = {};
+    let grandTotal = 0;
+
+    for (const r of db.regional_stats) {
+      grandTotal += r.entry_count;
+      regTotals[r.region_key] = (regTotals[r.region_key] || 0) + r.entry_count;
+      topicByReg[r.region_key] = topicByReg[r.region_key] || {};
+      topicByReg[r.region_key][r.topic_key] = (topicByReg[r.region_key][r.topic_key] || 0) + r.entry_count;
+      topicTotals[r.topic_key] = (topicTotals[r.topic_key] || 0) + r.entry_count;
+      if (r.province_name) {
+        const pk = `${r.region_key}||${r.province_name}`;
+        provTotals[pk] = (provTotals[pk] || 0) + r.entry_count;
+      }
+    }
+
+    const regions = Object.entries(regTotals)
+      .sort((a, b) => b[1] - a[1])
+      .map(([rk, total], idx) => {
+        const topics = Object.entries(topicByReg[rk] || {})
+          .sort((a, b) => b[1] - a[1])
+          .map(([tk, t]) => ({ topic_key: tk, topic_label: topicLabels[tk] || tk, total: t }));
+        return {
+          rank: idx + 1,
+          region_key: rk,
+          region_name: regionLabels[rk] || rk,
+          total,
+          share_pct: grandTotal ? Math.round((total / grandTotal) * 1000) / 10 : 0,
+          top_topic: topics[0] || null,
+          topics,
+        };
+      });
+
+    const provinces = Object.entries(provTotals)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 20)
+      .map(([pk, total]) => {
+        const [rk, prov] = pk.split("||");
+        return { region_name: regionLabels[rk] || rk, province_name: prov, total };
+      });
+
+    const topicList = Object.entries(topicTotals)
+      .sort((a, b) => b[1] - a[1])
+      .map(([tk, total]) => ({
+        topic_key: tk,
+        topic_label: topicLabels[tk] || tk,
+        total,
+        share_pct: grandTotal ? Math.round((total / grandTotal) * 1000) / 10 : 0,
+      }));
+
+    return { grand_total: grandTotal, regions, provinces, topic_totals: topicList };
+  }
+
+  function buildResearchSummary(db) {
+    const rows = [...db.effectiveness_surveys].sort((a, b) => b.id - a.id);
+    const pre = rows.filter((r) => r.phase === "pre");
+    const post = rows.filter((r) => r.phase === "post");
+    const avg = (items, key) => (items.length ? Math.round((items.reduce((s, i) => s + i[key], 0) / items.length) * 100) / 100 : 0);
+    const metrics = [
+      ["safety_score", "Dijital Güvenlik Algısı"],
+      ["help_seeking_score", "Yardım Arama Niyeti"],
+      ["legal_awareness_score", "Hukuki Hak Farkındalığı"],
+      ["emotional_relief_score", "Duygusal Rahatlama"],
+    ];
+    const comparisons = metrics.map(([k, label]) => {
+      const pre_m = avg(pre, k);
+      const post_m = avg(post, k);
+      return { metric: k, label, pre_mean: pre_m, post_mean: post_m, delta: pre.length && post.length ? Math.round((post_m - pre_m) * 100) / 100 : 0 };
+    });
+    const preCodes = new Set(pre.map((r) => r.anonymous_code));
+    const paired_count = new Set(post.map((r) => r.anonymous_code).filter((c) => preCodes.has(c))).size;
+    return {
+      pre_count: pre.length,
+      post_count: post.length,
+      paired_count,
+      comparisons,
+      recent_notes: rows.filter((r) => r.feedback_note).slice(0, 8).map((r) => ({ phase: r.phase, note: r.feedback_note })),
+    };
+  }
+
+  function csvEscape(v) {
+    const s = String(v ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function downloadCsv(kind) {
+    const db = loadDb();
+    let filename = "veri.csv";
+    let lines = [];
+    if (kind === "analytics") {
+      filename = "bolgesel_ihtiyac_analizi.csv";
+      lines.push(["region_key", "province_name", "topic_key", "entry_count"].join(","));
+      const sorted = [...db.regional_stats].sort((a, b) => b.entry_count - a.entry_count);
+      for (const r of sorted) lines.push([r.region_key, r.province_name, r.topic_key, r.entry_count].map(csvEscape).join(","));
+    } else {
+      filename = "etkililik_olcum_verileri.csv";
+      lines.push(["anonymous_code", "phase", "safety_score", "help_seeking_score", "legal_awareness_score", "emotional_relief_score", "feedback_note"].join(","));
+      const sorted = [...db.effectiveness_surveys].sort((a, b) => a.id - b.id);
+      for (const r of sorted) lines.push([r.anonymous_code, r.phase, r.safety_score, r.help_seeking_score, r.legal_awareness_score, r.emotional_relief_score, r.feedback_note].map(csvEscape).join(","));
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function staticApi(rawUrl, options = {}) {
+    const db = loadDb();
+    const method = String(options.method || "GET").toUpperCase();
+    const u = new URL(rawUrl, "https://basihamam.github.io");
+    const path = u.pathname;
+    const data = options.body ? (typeof options.body === "string" ? JSON.parse(options.body) : options.body) : {};
+
+    if (method === "GET" && path === "/api/health") return { status: "ok", mode: "static_demo" };
+
+    if (method === "GET" && path === "/api/bootstrap") {
+      return {
+        user: publicUser(currentUser(db)),
+        rooms: db.rooms.map(({ slug, name, title, short, description, default_topic }) => ({ slug, name, title, short, description, default_topic })),
+        mood_tags: META.MOOD_TAGS,
+        need_tags: META.NEED_TAGS,
+        regions: META.REGIONS,
+        provinces_by_region: META.PROVINCES_BY_REGION,
+        emergency_contacts: META.EMERGENCY_CONTACTS,
+        legal_pathways: META.LEGAL_PATHWAYS,
+        consent_text: META.CONSENT_TEXT,
+      };
+    }
+
+    if (method === "POST" && path === "/api/rooms") {
+      const me = requireUser(db);
+      const title = String(data.title || "").trim();
+      const short = String(data.short || "").trim();
+      const defaultTopic = String(data.default_topic || "duygusal_yalnizlik").trim();
+      if (title.length < 3 || title.length > 36) throw new Error("Oda adı 3 ile 36 karakter arasında olmalıdır.");
+      if (short.length < 5 || short.length > 140) throw new Error("Kısa açıklama 5 ile 140 karakter arasında olmalıdır.");
+      const mod = moderateText(`${title} ${short}`, "alias");
+      if (!mod.allowed) throw new Error(mod.reason);
+      const slug = slugifyRoom(title);
+      if (slug.length < 2) throw new Error("Geçerli bir oda adı gir.");
+      if (db.rooms.some((r) => r.slug === slug)) throw new Error("Bu isimde bir oda zaten mevcut.");
+      const cleanK = title.replace(/\s+/g, "").slice(0, 24);
+      const room = { slug, name: `k/${cleanK}`, title, short, description: short, default_topic: VALID_NEEDS.has(defaultTopic) ? defaultTopic : "duygusal_yalnizlik", created_by: me.id, created_at: nowIso() };
+      db.rooms.push(room);
+      saveDb(db);
+      return { room };
+    }
+
+    if (method === "POST" && path === "/api/auth/register") {
+      const alias = String(data.alias || "").trim();
+      const passcode = String(data.passcode || "").trim();
+      if (!data.consent_accepted || !data.is_adult_confirmed) throw new Error("Kullanıcı sözleşmesini ve 18 yaş üzeri gönüllü katılım beyanını onaylamalısın.");
+      if (alias.length < 3 || alias.length > 24) throw new Error("Takma ad 3 ile 24 karakter arasında olmalıdır.");
+      if (alias.includes("@") || /\d{7,}/.test(alias)) throw new Error("Güvenliğin için takma adında e-posta veya telefon numarası kullanma.");
+      if (passcode.length < 4 || passcode.length > 64) throw new Error("Kurtarma şifresi en az 4 karakter olmalıdır.");
+      const ma = moderateText(alias, "alias");
+      if (!ma.allowed) throw new Error(`Takma ad uygun değil: ${ma.reason}`);
+      const bio = String(data.bio_note || "").trim();
+      if (bio) {
+        const mb = moderateText(bio, "comment");
+        if (!mb.allowed) throw new Error(mb.reason);
+      }
+      if (db.users.some((x) => x.alias.toLowerCase() === alias.toLowerCase())) throw new Error("Bu takma ad zaten alınmış, farklı bir ad seçebilirsin.");
+      const mood = VALID_MOODS.has(data.mood_tag) ? data.mood_tag : "yalniz";
+      const need = VALID_NEEDS.has(data.need_tag) ? data.need_tag : "psikolojik_destek";
+      db.seq.user += 1;
+      const user = { id: db.seq.user, alias, passcode_hash: demoHash(passcode), mood_tag: mood, need_tag: need, bio_note: bio.slice(0, 160), consent_accepted: 1, is_adult_confirmed: 1, created_at: nowIso() };
+      db.users.push(user);
+      if (data.region_key) incrementRegionalStat(db, String(data.region_key), need, String(data.province_name || ""));
+      setSessionUid(user.id);
+      saveDb(db);
+      return { user: publicUser(user) };
+    }
+
+    if (method === "POST" && path === "/api/auth/login") {
+      const alias = String(data.alias || "").trim();
+      const passcode = String(data.passcode || "").trim();
+      const user = db.users.find((x) => x.alias.toLowerCase() === alias.toLowerCase() && x.passcode_hash === demoHash(passcode));
+      if (!user) throw new Error("Takma ad veya kurtarma şifresi hatalı.");
+      setSessionUid(user.id);
+      return { user: publicUser(user) };
+    }
+
+    if (method === "POST" && path === "/api/auth/logout") {
+      setSessionUid(null);
+      return { ok: true };
+    }
+
+    if (method === "PATCH" && path === "/api/me/mood") {
+      const me = requireUser(db);
+      const bio = String(data.bio_note ?? me.bio_note).trim();
+      if (bio) {
+        const mod = moderateText(bio, "comment");
+        if (!mod.allowed) throw new Error(mod.reason);
+      }
+      if (VALID_MOODS.has(data.mood_tag)) me.mood_tag = data.mood_tag;
+      if (VALID_NEEDS.has(data.need_tag)) me.need_tag = data.need_tag;
+      me.bio_note = bio.slice(0, 160);
+      saveDb(db);
+      return { user: publicUser(me) };
+    }
+
+    if (method === "GET" && path === "/api/posts") {
+      const me = currentUser(db);
+      const room = (u.searchParams.get("room") || "").trim();
+      const need = (u.searchParams.get("need") || "").trim();
+      const ptype = (u.searchParams.get("type") || "").trim();
+      const sort = (u.searchParams.get("sort") || "recent").trim();
+      const q = (u.searchParams.get("q") || "").trim().toLowerCase();
+      let rows = db.posts.filter((p) => {
+        if (room && p.room_slug !== room) return false;
+        if (need && p.need_tag !== need) return false;
+        if (ptype && p.post_type !== ptype) return false;
+        if (q && !`${p.title} ${p.content}`.toLowerCase().includes(q)) return false;
+        if (me && isBlocked(db, me.id, p.author_id)) return false;
+        return true;
+      }).sort((a, b) => b.id - a.id).slice(0, 100).map((p) => enrichPost(db, p, me));
+      if (sort === "top") rows.sort((a, b) => (b.support_count + b.comment_count) - (a.support_count + a.comment_count) || b.id - a.id);
+      else if (sort === "match" && me) rows.sort((a, b) => b.match_score - a.match_score || b.id - a.id);
+      return { posts: rows };
+    }
+
+    let m;
+    if (method === "GET" && (m = path.match(/^\/api\/posts\/(\d+)$/))) {
+      const pid = Number(m[1]);
+      const me = currentUser(db);
+      const p = db.posts.find((x) => x.id === pid);
+      if (!p) throw new Error("Konu bulunamadı.");
+      if (me && isBlocked(db, me.id, p.author_id)) throw new Error("Bu konuya erişilemiyor.");
+      return { post: enrichPost(db, p, me), comments: fetchComments(db, pid, me) };
+    }
+
+    if (method === "POST" && path === "/api/posts") {
+      const me = requireUser(db);
+      const roomSlug = String(data.room_slug || "genel").trim() || "genel";
+      const postType = VALID_POST_TYPES.has(data.post_type) ? data.post_type : "post";
+      const title = String(data.title || "").trim();
+      const content = String(data.content || "").trim();
+      const roomObj = db.rooms.find((r) => r.slug === roomSlug);
+      if (!roomObj) throw new Error("Geçersiz topluluk/oda seçimi.");
+      if (title.length < 4 || title.length > 120) throw new Error("Başlık 4 ile 120 karakter arasında olmalıdır.");
+      if (content.length < 5 || content.length > 4000) throw new Error("İçerik 5 ile 4000 karakter arasında olmalıdır.");
+      let cleanOpts = [];
+      if (postType === "poll") {
+        cleanOpts = (Array.isArray(data.poll_options) ? data.poll_options : []).map((o) => String(o || "").trim().slice(0, 80)).filter(Boolean);
+        if (cleanOpts.length < 2 || cleanOpts.length > 5) throw new Error("Anket için 2 ile 5 arası seçenek yazmalısın.");
+        for (const opt of cleanOpts) {
+          const mo = moderateText(opt, "comment");
+          if (!mo.allowed) throw new Error(mo.reason);
+        }
+      }
+      const mod = moderateText(`${title}\n${content}`, "post");
+      if (!mod.allowed) throw new Error(mod.reason);
+      const need = VALID_NEEDS.has(data.need_tag) ? data.need_tag : (mod.detected_topic || roomObj.default_topic);
+      const mood = VALID_MOODS.has(data.mood_tag) ? data.mood_tag : me.mood_tag;
+      const crisisFlag = mod.crisis_level !== "normal" ? 1 : 0;
+      db.seq.post += 1;
+      const p = { id: db.seq.post, author_id: me.id, room_slug: roomSlug, post_type: postType, title, content, mood_tag: mood, need_tag: need, crisis_flag: crisisFlag, support_count: 0, created_at: nowIso() };
+      db.posts.push(p);
+      for (const lbl of cleanOpts) {
+        db.seq.opt += 1;
+        db.poll_options.push({ id: db.seq.opt, post_id: p.id, label: lbl, vote_count: 0 });
+      }
+      const regional_recorded = data.region_key ? incrementRegionalStat(db, String(data.region_key), need, String(data.province_name || "")) : false;
+      saveDb(db);
+      return { post: enrichPost(db, p, me), triage_level: mod.crisis_level, regional_recorded, emergency_contacts: crisisFlag ? META.EMERGENCY_CONTACTS : [] };
+    }
+
+    if (method === "POST" && (m = path.match(/^\/api\/posts\/(\d+)\/vote$/))) {
+      const me = requireUser(db);
+      const pid = Number(m[1]);
+      const optId = Number(data.option_id);
+      const opt = db.poll_options.find((o) => o.id === optId && o.post_id === pid);
+      if (!opt) throw new Error("Geçersiz anket seçeneği.");
+      const prev = db.poll_votes.find((v) => v.post_id === pid && v.user_id === me.id);
+      if (prev) {
+        if (prev.option_id !== optId) {
+          const oldOpt = db.poll_options.find((o) => o.id === prev.option_id);
+          if (oldOpt) oldOpt.vote_count = Math.max(0, oldOpt.vote_count - 1);
+          opt.vote_count += 1;
+          prev.option_id = optId;
+        }
+      } else {
+        db.poll_votes.push({ post_id: pid, user_id: me.id, option_id: optId });
+        opt.vote_count += 1;
+      }
+      saveDb(db);
+      const opts = db.poll_options.filter((o) => o.post_id === pid).map((o) => ({ ...o }));
+      return { poll_options: opts, user_vote_option_id: optId, poll_total_votes: opts.reduce((s, o) => s + o.vote_count, 0) };
+    }
+
+    if (method === "GET" && (m = path.match(/^\/api\/posts\/(\d+)\/comments$/))) {
+      return { comments: fetchComments(db, Number(m[1]), currentUser(db)) };
+    }
+
+    if (method === "POST" && (m = path.match(/^\/api\/posts\/(\d+)\/comments$/))) {
+      const me = requireUser(db);
+      const pid = Number(m[1]);
+      const p = db.posts.find((x) => x.id === pid);
+      if (!p) throw new Error("Paylaşım bulunamadı.");
+      if (isBlocked(db, me.id, p.author_id)) throw new Error("Bu paylaşıma yanıt veremezsin.");
+      const content = String(data.content || "").trim();
+      if (content.length < 2 || content.length > 2000) throw new Error("Yanıt 2 ile 2000 karakter arasında olmalıdır.");
+      const mod = moderateText(content, "comment");
+      if (!mod.allowed) throw new Error(mod.reason);
+      let parentId = null;
+      if (data.parent_id != null && db.comments.some((c) => c.id === Number(data.parent_id) && c.post_id === pid)) parentId = Number(data.parent_id);
+      db.seq.comment += 1;
+      const cid = db.seq.comment;
+      db.comments.push({ id: cid, post_id: pid, author_id: me.id, parent_id: parentId, content, helpful_count: 0, created_at: nowIso() });
+      saveDb(db);
+      const comments = fetchComments(db, pid, me);
+      return { comment: comments.find((c) => c.id === cid) || null, comments };
+    }
+
+    if (method === "POST" && (m = path.match(/^\/api\/comments\/(\d+)\/helpful$/))) {
+      const me = requireUser(db);
+      const cid = Number(m[1]);
+      const c = db.comments.find((x) => x.id === cid);
+      if (!c) throw new Error("Yanıt bulunamadı.");
+      const idx = db.comment_helpful.findIndex((h) => h.comment_id === cid && h.user_id === me.id);
+      let i_helpful = false;
+      if (idx >= 0) { db.comment_helpful.splice(idx, 1); c.helpful_count = Math.max(0, c.helpful_count - 1); }
+      else { db.comment_helpful.push({ comment_id: cid, user_id: me.id }); c.helpful_count += 1; i_helpful = true; }
+      saveDb(db);
+      return { helpful_count: c.helpful_count, i_helpful };
+    }
+
+    if (method === "POST" && (m = path.match(/^\/api\/posts\/(\d+)\/support$/))) {
+      const me = requireUser(db);
+      const pid = Number(m[1]);
+      const p = db.posts.find((x) => x.id === pid);
+      if (!p) throw new Error("Paylaşım bulunamadı.");
+      const idx = db.post_supports.findIndex((s) => s.post_id === pid && s.user_id === me.id);
+      let i_supported = false;
+      if (idx >= 0) { db.post_supports.splice(idx, 1); p.support_count = Math.max(0, p.support_count - 1); }
+      else { db.post_supports.push({ post_id: pid, user_id: me.id }); p.support_count += 1; i_supported = true; }
+      saveDb(db);
+      return { support_count: p.support_count, i_supported };
+    }
+
+    if (method === "GET" && path === "/api/friends/overview") {
+      const me = requireUser(db);
+      const friends = db.friendships
+        .filter((f) => f.user_a === me.id || f.user_b === me.id)
+        .map((f) => db.users.find((x) => x.id === (f.user_a === me.id ? f.user_b : f.user_a)))
+        .filter((u) => u && !isBlocked(db, me.id, u.id))
+        .map((u) => ({ id: u.id, alias: u.alias, mood_tag: u.mood_tag, need_tag: u.need_tag, bio_note: u.bio_note }))
+        .sort((a, b) => a.alias.localeCompare(b.alias));
+      const incoming = db.friend_requests
+        .filter((fr) => fr.receiver_id === me.id && fr.status === "pending" && !isBlocked(db, me.id, fr.sender_id))
+        .map((fr) => {
+          const s = db.users.find((x) => x.id === fr.sender_id);
+          return { id: fr.id, sender_id: fr.sender_id, sender_alias: s ? s.alias : "Anonim", sender_mood: s ? s.mood_tag : "", sender_need: s ? s.need_tag : "", intro_note: fr.intro_note, created_at: fr.created_at };
+        });
+      const outgoing = db.friend_requests
+        .filter((fr) => fr.sender_id === me.id && fr.status === "pending")
+        .map((fr) => {
+          const r = db.users.find((x) => x.id === fr.receiver_id);
+          return { id: fr.id, receiver_id: fr.receiver_id, receiver_alias: r ? r.alias : "Anonim", intro_note: fr.intro_note, status: fr.status, created_at: fr.created_at };
+        });
+      const suggestions = db.users
+        .filter((x) => x.id !== me.id && !areFriends(db, me.id, x.id) && !isBlocked(db, me.id, x.id) && !db.friend_requests.some((fr) => fr.status === "pending" && ((fr.sender_id === me.id && fr.receiver_id === x.id) || (fr.sender_id === x.id && fr.receiver_id === me.id))))
+        .map((s) => {
+          let resonance_score = 0;
+          if (s.need_tag === me.need_tag) resonance_score += 3;
+          if (s.mood_tag === me.mood_tag) resonance_score += 2;
+          if (me.mood_tag === "dinleyici" && ["guvensiz", "bunaltida", "yalniz"].includes(s.mood_tag)) resonance_score += 3;
+          if (s.mood_tag === "dinleyici" && ["guvensiz", "bunaltida", "yalniz"].includes(me.mood_tag)) resonance_score += 3;
+          return { id: s.id, alias: s.alias, mood_tag: s.mood_tag, need_tag: s.need_tag, bio_note: s.bio_note, resonance_score };
+        })
+        .sort((a, b) => b.resonance_score - a.resonance_score)
+        .slice(0, 8);
+      return { friends, incoming, outgoing, suggestions };
+    }
+
+    if (method === "POST" && path === "/api/friends/request") {
+      const me = requireUser(db);
+      const intro = String(data.intro_note || "").trim();
+      if (intro) {
+        const mod = moderateText(intro, "request");
+        if (!mod.allowed) throw new Error(mod.reason);
+      }
+      const target = data.target_id != null
+        ? db.users.find((x) => x.id === Number(data.target_id))
+        : db.users.find((x) => x.alias === String(data.target_alias || "").trim());
+      if (!target) throw new Error("Bu takma ada sahip bir kullanıcı bulunamadı.");
+      if (target.id === me.id) throw new Error("Kendine arkadaşlık isteği gönderemezsin.");
+      if (isBlocked(db, me.id, target.id)) throw new Error("Bu kullanıcıyla iletişim kurulamıyor.");
+      if (areFriends(db, me.id, target.id)) throw new Error("Zaten karşılıklı arkadaşsınız.");
+      const reverse = db.friend_requests.find((fr) => fr.sender_id === target.id && fr.receiver_id === me.id && fr.status === "pending");
+      if (reverse) {
+        reverse.status = "accepted";
+        const [low, high] = me.id < target.id ? [me.id, target.id] : [target.id, me.id];
+        db.friendships.push({ user_a: low, user_b: high, created_at: nowIso() });
+        saveDb(db);
+        return { status: "accepted", message: `${target.alias} ile karşılıklı arkadaş oldunuz!` };
+      }
+      const existing = db.friend_requests.find((fr) => fr.sender_id === me.id && fr.receiver_id === target.id);
+      if (existing) {
+        if (existing.status === "pending") throw new Error("Zaten bekleyen bir istek var.");
+        existing.status = "pending";
+        existing.intro_note = intro.slice(0, 200);
+      } else {
+        db.seq.fr += 1;
+        db.friend_requests.push({ id: db.seq.fr, sender_id: me.id, receiver_id: target.id, intro_note: intro.slice(0, 200), status: "pending", created_at: nowIso() });
+      }
+      saveDb(db);
+      return { status: "pending", message: `${target.alias} için arkadaşlık isteği gönderildi.` };
+    }
+
+    if (method === "POST" && path === "/api/friends/respond") {
+      const me = requireUser(db);
+      const req = db.friend_requests.find((fr) => fr.id === Number(data.request_id) && fr.receiver_id === me.id && fr.status === "pending");
+      if (!req) throw new Error("Bekleyen arkadaşlık isteği bulunamadı.");
+      if (data.action === "accept") {
+        if (isBlocked(db, me.id, req.sender_id)) throw new Error("Engelli kullanıcı kabul edilemez.");
+        req.status = "accepted";
+        const [low, high] = me.id < req.sender_id ? [me.id, req.sender_id] : [req.sender_id, me.id];
+        if (!areFriends(db, low, high)) db.friendships.push({ user_a: low, user_b: high, created_at: nowIso() });
+        saveDb(db);
+        return { status: "accepted" };
+      }
+      if (data.action === "decline") {
+        req.status = "declined";
+        saveDb(db);
+        return { status: "declined" };
+      }
+      throw new Error("Geçersiz istek yanıtı.");
+    }
+
+    if (method === "DELETE" && (m = path.match(/^\/api\/friends\/(\d+)$/))) {
+      const me = requireUser(db);
+      const fid = Number(m[1]);
+      const [low, high] = me.id < fid ? [me.id, fid] : [fid, me.id];
+      db.friendships = db.friendships.filter((f) => !(f.user_a === low && f.user_b === high));
+      db.friend_requests = db.friend_requests.filter((fr) => !((fr.sender_id === me.id && fr.receiver_id === fid) || (fr.sender_id === fid && fr.receiver_id === me.id)));
+      saveDb(db);
+      return { ok: true };
+    }
+
+    if (method === "GET" && (m = path.match(/^\/api\/dm\/(\d+)$/))) {
+      const me = requireUser(db);
+      const fid = Number(m[1]);
+      if (isBlocked(db, me.id, fid) || !areFriends(db, me.id, fid)) throw new Error("DM yalnızca karşılıklı onaylanmış arkadaşlar arasında açıktır.");
+      const messages = db.direct_messages.filter((dm) => (dm.sender_id === me.id && dm.receiver_id === fid) || (dm.sender_id === fid && dm.receiver_id === me.id)).sort((a, b) => a.id - b.id);
+      return { friend: publicUser(db.users.find((x) => x.id === fid)), messages };
+    }
+
+    if (method === "POST" && (m = path.match(/^\/api\/dm\/(\d+)$/))) {
+      const me = requireUser(db);
+      const fid = Number(m[1]);
+      if (isBlocked(db, me.id, fid) || !areFriends(db, me.id, fid)) throw new Error("Karşılıklı arkadaşlık olmadan mesaj gönderilemez.");
+      const content = String(data.content || "").trim();
+      if (!content || content.length > 2000) throw new Error("Mesaj 1 ile 2000 karakter arasında olmalıdır.");
+      const mod = moderateText(content, "dm");
+      if (!mod.allowed) throw new Error(mod.reason);
+      db.seq.dm += 1;
+      const msg = { id: db.seq.dm, sender_id: me.id, receiver_id: fid, content, created_at: nowIso() };
+      db.direct_messages.push(msg);
+      saveDb(db);
+      return { message: msg, triage_level: mod.crisis_level };
+    }
+
+    if (method === "POST" && path === "/api/safety/block") {
+      const me = requireUser(db);
+      const tid = Number(data.target_id);
+      if (!tid || tid === me.id) throw new Error("Geçersiz engelleme hedefi.");
+      if (!db.blocks.some((b) => b.blocker_id === me.id && b.blocked_id === tid)) db.blocks.push({ blocker_id: me.id, blocked_id: tid, created_at: nowIso() });
+      const [low, high] = me.id < tid ? [me.id, tid] : [tid, me.id];
+      db.friendships = db.friendships.filter((f) => !(f.user_a === low && f.user_b === high));
+      db.friend_requests = db.friend_requests.filter((fr) => !((fr.sender_id === me.id && fr.receiver_id === tid) || (fr.sender_id === tid && fr.receiver_id === me.id)));
+      saveDb(db);
+      return { ok: true };
+    }
+
+    if (method === "POST" && path === "/api/safety/report") {
+      const me = requireUser(db);
+      const reason = String(data.reason || "").trim();
+      if (!["post", "comment", "user"].includes(data.target_type) || data.target_id == null || reason.length < 3) throw new Error("Bildirim bilgileri eksik.");
+      db.seq.rep += 1;
+      db.reports.push({ id: db.seq.rep, reporter_id: me.id, target_type: data.target_type, target_id: Number(data.target_id), reason: reason.slice(0, 300), created_at: nowIso() });
+      saveDb(db);
+      return { ok: true, message: "Bildirimin incelenmek üzere güvenli şekilde kaydedildi." };
+    }
+
+    if (method === "GET" && path === "/api/ai/history") {
+      const me = requireUser(db);
+      return { messages: db.ai_messages.filter((a) => a.user_id === me.id).sort((a, b) => a.id - b.id).slice(-60) };
+    }
+
+    if (method === "POST" && path === "/api/ai/chat") {
+      const me = requireUser(db);
+      const msg = String(data.message || "").trim();
+      if (msg.length < 2 || msg.length > 2500) throw new Error("Mesaj 2 ile 2500 karakter arasında olmalıdır.");
+      const mod = moderateText(msg, "ai");
+      if (!mod.allowed) throw new Error(mod.reason);
+      const out = generateAssistantReply(msg);
+      const t = nowIso();
+      db.seq.ai += 1;
+      db.ai_messages.push({ id: db.seq.ai, user_id: me.id, role: "user", content: msg, triage_level: out.triage_level, detected_topic: out.detected_topic, created_at: t });
+      db.seq.ai += 1;
+      db.ai_messages.push({ id: db.seq.ai, user_id: me.id, role: "assistant", content: out.reply, triage_level: out.triage_level, detected_topic: out.detected_topic, created_at: t });
+      if (data.region_key) incrementRegionalStat(db, String(data.region_key), out.detected_topic, String(data.province_name || ""));
+      saveDb(db);
+      return out;
+    }
+
+    if (method === "POST" && path === "/api/analytics/contribute") {
+      if (!incrementRegionalStat(db, String(data.region_key || "").trim(), String(data.topic_key || "psikolojik_destek").trim(), String(data.province_name || "").trim())) {
+        throw new Error("Geçerli bir bölge/il seçmelisin (veya boş bırakabilirsin).");
+      }
+      saveDb(db);
+      return { ok: true };
+    }
+
+    if (method === "GET" && path === "/api/analytics/regional") return buildRegionalAnalytics(db);
+
+    if (method === "POST" && path === "/api/research/survey") {
+      const code = String(data.anonymous_code || "").trim().toUpperCase();
+      const phase = String(data.phase || "").trim();
+      if (code.length < 3 || code.length > 24 || !["pre", "post"].includes(phase)) throw new Error("Anonim çalışma kodu (min 3 karakter) ve aşama (ön/son test) zorunludur.");
+      const scores = [data.safety_score, data.help_seeking_score, data.legal_awareness_score, data.emotional_relief_score].map(Number);
+      if (scores.some((s) => !Number.isInteger(s) || s < 1 || s > 5)) throw new Error("Puanlar 1 ile 5 arasında olmalıdır.");
+      const note = String(data.feedback_note || "").trim();
+      if (note) {
+        const mod = moderateText(note, "post");
+        if (!mod.allowed) throw new Error(mod.reason);
+      }
+      db.seq.survey += 1;
+      db.effectiveness_surveys.push({ id: db.seq.survey, anonymous_code: code, phase, safety_score: scores[0], help_seeking_score: scores[1], legal_awareness_score: scores[2], emotional_relief_score: scores[3], feedback_note: note.slice(0, 400), created_at: nowIso() });
+      saveDb(db);
+      return { ok: true };
+    }
+
+    if (method === "GET" && path === "/api/research/summary") return buildResearchSummary(db);
+
+    throw new Error(`Desteklenmeyen işlem: ${method} ${path}`);
+  }
+
+  window.guvenliAlanStaticApi = staticApi;
+  window.guvenliAlanDownloadCsv = downloadCsv;
+})();
