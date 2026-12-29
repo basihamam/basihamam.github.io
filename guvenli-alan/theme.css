@@ -384,6 +384,9 @@ svg, img { vertical-align: middle; flex-shrink: 0; }
 }
 .pill-accent { background: var(--accent-tint); color: var(--accent); }
 .pill-warn { background: var(--warn-tint); color: var(--warn); }
+.pill-live { background: rgba(62, 198, 173, 0.16); color: #2ca88f; }
+:root[data-mode="dark"] .pill-live { color: #5eead4; }
+.pill-err { background: var(--danger-tint); color: var(--danger); }
 .cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
 
 .badge {
@@ -1490,7 +1493,7 @@ svg, img { vertical-align: middle; flex-shrink: 0; }
   font-weight: 560;
   color: var(--secondary);
 }
-.field-input, .modal-card input:not([type="checkbox"], [type="radio"]), .modal-card textarea, .modal-card select, .catalog-controls input, .catalog-controls select, #surveyForm input, #surveyForm select, #surveyForm textarea {
+.field-input, .modal-card input:not([type="checkbox"], [type="radio"]), .modal-card textarea, .modal-card select, .catalog-controls input, .catalog-controls select, #surveyForm input, #surveyForm select, #surveyForm textarea, #syncSettingsCard input:not([type="checkbox"], [type="radio"]), #syncSettingsCard select, #moodForm input, #moodForm select {
   width: 100%;
   font-size: 16px;
   line-height: 1.45;
@@ -1502,14 +1505,18 @@ svg, img { vertical-align: middle; flex-shrink: 0; }
 }
 :root[data-look="sade"] .modal-card input:not([type="checkbox"], [type="radio"]),
 :root[data-look="sade"] .modal-card textarea,
-:root[data-look="sade"] .modal-card select {
+:root[data-look="sade"] .modal-card select,
+:root[data-look="sade"] #syncSettingsCard input:not([type="checkbox"], [type="radio"]),
+:root[data-look="sade"] #syncSettingsCard select,
+:root[data-look="sade"] #moodForm input,
+:root[data-look="sade"] #moodForm select {
   border-radius: 0;
   border: 0;
   border-bottom: 1px solid var(--composer-line);
   padding-inline: 0;
   background: transparent;
 }
-.field-input:focus, .modal-card :is(input, textarea, select):focus {
+.field-input:focus, .modal-card :is(input, textarea, select):focus, #syncSettingsCard :is(input, select):focus, #moodForm :is(input, select):focus {
   border-color: var(--accent);
   outline: none;
 }

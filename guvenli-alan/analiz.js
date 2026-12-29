@@ -29,11 +29,13 @@
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
   async function api(url, options = {}) {
-    if (typeof window.guvenliAlanStaticApi === "function") {
+    const apiBase = window.GASync && typeof window.GASync.getApiBase === "function" ? window.GASync.getApiBase() : "";
+    if (!apiBase && typeof window.guvenliAlanStaticApi === "function") {
       return window.guvenliAlanStaticApi(url, options);
     }
-    const res = await fetch(url, {
-      credentials: "same-origin",
+    const targetUrl = apiBase ? `${apiBase}${url}` : url;
+    const res = await fetch(targetUrl, {
+      credentials: apiBase ? "include" : "same-origin",
       headers: { "Content-Type": "application/json", ...(options.headers || {}) },
       ...options,
     });

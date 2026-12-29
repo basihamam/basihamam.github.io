@@ -99,11 +99,13 @@
   }
 
   async function api(url, options = {}) {
-    if (typeof window.guvenliAlanStaticApi === "function") {
+    const apiBase = window.GASync && typeof window.GASync.getApiBase === "function" ? window.GASync.getApiBase() : "";
+    if (!apiBase && typeof window.guvenliAlanStaticApi === "function") {
       return window.guvenliAlanStaticApi(url, options);
     }
-    const res = await fetch(url, {
-      credentials: "same-origin",
+    const targetUrl = apiBase ? `${apiBase}${url}` : url;
+    const res = await fetch(targetUrl, {
+      credentials: apiBase ? "include" : "same-origin",
       headers: { "Content-Type": "application/json", ...(options.headers || {}) },
       ...options,
     });
@@ -1649,12 +1651,197 @@
     }
   }
 
+  function renderSyncPanelState(st) {
+    const badge = $("#syncStatusBadge");
+    const detail = $("#syncStatusDetail");
+    const nowBtn = $("#syncNowBtn");
+    const copyBtn = $("#syncCopyLinkBtn");
+    const discBtn = $("#syncDisconnectBtn");
+    const cfg = window.GASync ? window.GASync.loadConfig() : null;
+
+    if (badge) {
+      if (st.state === "connected") {
+        badge.textContent = cfg?.mode === "api" ? "Sunucu API" : "Canlı Bağlı";
+        badge.className = "pill pill-live";
+      } else if (st.state === "connecting") {
+        badge.textContent = "Bağlanıyor…";
+        badge.className = "pill pill-warn";
+      } else if (st.state === "error") {
+        badge.textContent = "Bağlantı Hatası";
+        badge.className = "pill pill-err";
+      } else {
+        badge.textContent = "Yerel Demo";
+        badge.className = "pill";
+      }
+    }
+    if (detail) detail.textContent = st.message || "";
+    const isFb = Boolean(cfg && cfg.mode === "firebase");
+    if (nowBtn) nowBtn.classList.toggle("hidden", !isFb);
+    if (copyBtn) copyBtn.classList.toggle("hidden", !cfg);
+    if (discBtn) discBtn.classList.toggle("hidden", !cfg);
+
+    const footer = $("#demoModeFooter");
+    if (footer) {
+      if (st.state === "connected") footer.textContent = st.message;
+      else footer.textContent = "Statik güvenli mod · Veriler yalnızca cihazında (localStorage) tutulur";
+    }
+  }
+
+  function hydrateSyncFormInputs() {
+    if (!window.GASync) return;
+    const cfg = window.GASync.loadConfig();
+    if (cfg?.mode === "firebase") {
+      if ($("#syncFbUrl")) $("#syncFbUrl").value = cfg.url || "";
+      if ($("#syncFbChannel")) $("#syncFbChannel").value = cfg.channel || "demo-ortak";
+    } else if (cfg?.mode === "api") {
+      if ($("#syncApiUrl")) $("#syncApiUrl").value = cfg.url || "";
+    }
+    renderSyncPanelState(window.GASync.getStatus());
+  }
+
+  function bindSyncEvents() {
+    if (!window.GASync) return;
+    window.GASync.onStatus(renderSyncPanelState);
+
+    $("#syncExportBtn").onclick = () => {
+      try {
+        const json = window.GASync.exportSnapshotJson();
+        const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `guvenli-alan-demo-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast("Demo verisi (.json) indirildi.");
+      } catch (err) {
+        showFeedback($("#syncFeedback"), err.message, false);
+      }
+    };
+
+    $("#syncImportInput").onchange = async (e) => {
+      const f = (e.target.files || [])[0];
+      e.target.value = "";
+      if (!f) return;
+      try {
+        const text = await f.text();
+        const res = window.GASync.importSnapshotJson(text);
+        const boot = await api("/api/bootstrap");
+        state.meta = boot;
+        state.user = boot.user || null;
+        renderMetadataSelectors();
+        renderAuthState();
+        await loadPosts();
+        loadFriendsBadge();
+        showFeedback($("#syncFeedback"), `Birleştirildi: ${res.users} hesap, ${res.posts} konu, ${res.dms} DM.`, true);
+        toast("Mesajlar ve konular birleştirildi!");
+      } catch (err) {
+        showFeedback($("#syncFeedback"), err.message, false);
+      }
+    };
+
+    $("#syncFirebaseForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await window.GASync.connectFirebase(
+          $("#syncFbUrl").value,
+          $("#syncFbChannel").value,
+          $("#syncFbAuth").value
+        );
+        const boot = await api("/api/bootstrap");
+        state.meta = boot;
+        state.user = boot.user || null;
+        renderMetadataSelectors();
+        renderAuthState();
+        await loadPosts();
+        loadFriendsBadge();
+        showFeedback($("#syncFeedback"), "Canlı demo veritabanına bağlanıldı! Davet linkini arkadaşına gönderebilirsin.", true);
+      } catch (err) {
+        showFeedback($("#syncFeedback"), err.message, false);
+      }
+    };
+
+    $("#syncApiForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        window.GASync.connectApiServer($("#syncApiUrl").value);
+        const boot = await api("/api/bootstrap");
+        state.meta = boot;
+        state.user = boot.user || null;
+        renderMetadataSelectors();
+        renderAuthState();
+        await loadPosts();
+        showFeedback($("#syncFeedback"), "Özel API sunucusuna bağlanıldı.", true);
+      } catch (err) {
+        window.GASync.disconnect();
+        showFeedback($("#syncFeedback"), `Sunucuya ulaşılamadı: ${err.message}`, false);
+      }
+    };
+
+    $("#syncNowBtn").onclick = async () => {
+      const res = await window.GASync.syncNow();
+      if (res.ok) toast("Senkronizasyon tamamlandı.");
+      else if (res.error) showFeedback($("#syncFeedback"), res.error, false);
+    };
+
+    $("#syncCopyLinkBtn").onclick = async () => {
+      const link = window.GASync.buildShareLink();
+      if (!link) return;
+      try {
+        await navigator.clipboard.writeText(link);
+        toast("Davet linki kopyalandı! Arkadaşına gönder.");
+      } catch {
+        askActionPrompt({
+          title: "Davet Linki",
+          description: "Bu linki kopyalayıp arkadaşına gönder:",
+          defaultValue: link,
+          confirmLabel: "Tamam",
+        });
+      }
+    };
+
+    $("#syncDisconnectBtn").onclick = async () => {
+      window.GASync.disconnect();
+      const boot = await api("/api/bootstrap");
+      state.meta = boot;
+      state.user = boot.user || null;
+      renderMetadataSelectors();
+      renderAuthState();
+      await loadPosts();
+      toast("Yerel demo moduna dönüldü.");
+    };
+
+    window.addEventListener("guvenli:syncupdate", async () => {
+      try {
+        const boot = await api("/api/bootstrap");
+        state.meta = boot;
+        state.user = boot.user || null;
+        renderAuthState();
+        loadFriendsBadge();
+        if (state.mode === "friends") {
+          const dmDraft = $("#dmInput")?.value || "";
+          await loadFriends();
+          if ($("#dmInput") && dmDraft && !$("#dmInput").value) $("#dmInput").value = dmDraft;
+        } else if (state.activePostId) {
+          await refreshThreadView(true);
+        } else if (["feed", "forum", "pollqa"].includes(state.mode)) {
+          await loadPosts();
+        }
+      } catch {}
+    });
+  }
+
   async function init() {
     hydrateStaticIcons();
     window.GATheme.applyTheme(undefined, undefined, false);
     loadSavedPosts();
 
-    if (typeof window.guvenliAlanStaticApi === "function") {
+    let syncInit = { fromHash: false, cfg: null };
+    if (window.GASync && typeof window.GASync.init === "function") {
+      syncInit = window.GASync.init();
+    } else if (typeof window.guvenliAlanStaticApi === "function") {
       $("#demoModeFooter").textContent = "Statik güvenli mod · Veriler yalnızca cihazında (localStorage) tutulur";
     }
 
@@ -1667,6 +1854,9 @@
     renderMetadataSelectors();
     renderAuthState();
     bindEvents();
+    bindSyncEvents();
+    hydrateSyncFormInputs();
+    if (syncInit.fromHash) toast("Canlı demo bağlantısı davet linkiyle etkinleştirildi!");
     await loadPosts();
     loadFriendsBadge();
   }

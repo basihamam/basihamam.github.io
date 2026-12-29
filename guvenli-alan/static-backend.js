@@ -733,7 +733,7 @@
     return memoryDb;
   }
 
-  function saveDb(db) {
+  function saveDb(db, skipSyncNotify = false) {
     if (typeof localStorage !== "undefined") {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -742,6 +742,9 @@
       }
     } else {
       memoryDb = db;
+    }
+    if (!skipSyncNotify && typeof window !== "undefined" && window.GASync && typeof window.GASync.notifyLocalMutation === "function") {
+      window.GASync.notifyLocalMutation();
     }
   }
 
@@ -1493,9 +1496,15 @@
 
   window.guvenliAlanStaticApi = staticApi;
   window.guvenliAlanDownloadCsv = downloadCsv;
+  window.guvenliAlanGetDb = loadDb;
+  window.guvenliAlanGetSessionUid = getSessionUid;
+  window.guvenliAlanReplaceDb = function (nextDb, nextSessionUid) {
+    saveDb(nextDb, true);
+    if (nextSessionUid !== undefined) setSessionUid(nextSessionUid);
+  };
   window.guvenliAlanResetDemo = function () {
     const fresh = createSeedState();
-    saveDb(fresh);
+    saveDb(fresh, true);
     setSessionUid(null);
     return fresh;
   };
