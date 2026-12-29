@@ -1,0 +1,38 @@
+{
+  "name": "Güvenli Alan — Anonim Dayanışma & 81 İl Harita Analizi",
+  "short_name": "Güvenli Alan",
+  "description": "Sıfır IP, EXIF temizlemeli anonim paylaşım alanı ve 81 il Türkiye sorun analizi.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Paylaşım & Tartışma Alanı",
+      "short_name": "Paylaşım",
+      "url": "./index.html"
+    },
+    {
+      "name": "81 İl Harita & Sorun Kataloğu",
+      "short_name": "Harita",
+      "url": "./analiz.html"
+    }
+  ]
+}
