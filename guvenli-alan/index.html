@@ -41,8 +41,9 @@
         <nav class="top-nav" aria-label="Topluluk Modları">
           <button class="nav-tab active" data-mode="feed" type="button"><span class="nav-ic" id="navIcFeed" aria-hidden="true"></span><span>Akış</span></button>
           <button class="nav-tab" data-mode="forum" type="button"><span class="nav-ic" id="navIcForum" aria-hidden="true"></span><span>Forum</span></button>
-          <button class="nav-tab" data-mode="pollqa" type="button"><span class="nav-ic" id="navIcPoll" aria-hidden="true"></span><span>Anket &amp; Soru</span></button>
-          <button class="nav-tab" data-mode="ai" type="button"><span class="nav-ic" id="navIcAi" aria-hidden="true"></span><span>AI Rehber</span></button>
+          <button class="nav-tab" data-mode="rooms" type="button"><span class="nav-ic" id="navIcRooms" aria-hidden="true"></span><span>Odalar</span></button>
+          <button class="nav-tab" data-mode="library" type="button"><span class="nav-ic" id="navIcLibrary" aria-hidden="true"></span><span>Kitaplık</span></button>
+          <button class="nav-tab" data-mode="ai" type="button"><span class="nav-ic" id="navIcAi" aria-hidden="true"></span><span>AI</span></button>
           <button class="nav-tab" data-mode="friends" type="button">
             <span class="nav-ic" id="navIcChat" aria-hidden="true"></span><span>Mesajlar</span> <span id="reqBadge" class="badge hidden">0</span>
           </button>
@@ -224,6 +225,95 @@
         </div>
       </section>
 
+      <!-- PANEL: DISCORD-STYLE LIVE ROOMS -->
+      <section id="panel-rooms" class="panel">
+        <div class="discord-shell">
+          <aside class="discord-rail" aria-label="Kanallar ve Özel Mesajlar">
+            <div class="discord-rail-head">
+              <strong>Odalar</strong>
+              <div class="row-gap" style="gap:4px;">
+                <span class="pill pill-live live-status-pill" id="roomsLiveBadge">Canlı</span>
+                <button id="roomsNewChannelBtn" class="icon-btn" type="button" style="width:28px;min-width:28px;height:28px;" title="Yeni kanal oluştur" aria-label="Yeni kanal oluştur"></button>
+              </div>
+            </div>
+            <div id="discordChannelList" class="discord-channel-list"></div>
+          </aside>
+
+          <div class="discord-main">
+            <header class="discord-head">
+              <button id="discordMobilePickerBtn" class="browse-title-btn" type="button" aria-label="Kanal seç" style="font-size:1.06rem;">
+                <span id="discordRoomTitle"># genel</span>
+                <span id="discordRoomChevron" aria-hidden="true"></span>
+              </button>
+              <div class="row-gap" style="gap:6px;flex-shrink:0;">
+                <button id="discordJumpContextBtn" class="btn btn-ghost btn-sm hidden" type="button">Kitaplığa git</button>
+                <button id="discordJumpForumBtn" class="btn btn-ghost btn-sm hide-xs" type="button">Forum</button>
+              </div>
+            </header>
+            <div id="discordTopicBar" class="discord-topic-bar tiny muted"></div>
+            <div id="discordMessages" class="discord-messages" role="log" aria-live="polite" aria-label="Oda mesajları"></div>
+            <div id="discordReplyBanner" class="discord-reply-banner hidden"></div>
+            <form id="discordComposer" class="plain-composer discord-composer">
+              <textarea id="discordInput" rows="1" maxlength="2000" placeholder="#genel kanalına yaz…" enterkeyhint="send"></textarea>
+              <button type="submit" id="discordSendBtn" aria-label="Gönder" title="Gönder"></button>
+            </form>
+            <div id="discordGuestBar" class="discord-guest-bar hidden">
+              <span class="tiny muted">Canlı kanalları özgürce okuyabilirsin; yazmak için anonim bir takma ad seç.</span>
+              <button id="discordGuestLoginBtn" class="btn btn-primary solid-cta btn-sm" type="button">Takma ad al</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL: PHILOSOPHY & CALM READING LIBRARY -->
+      <section id="panel-library" class="panel">
+        <div id="libraryShelfView" class="stack-md">
+          <div class="between" style="flex-wrap:wrap;gap:12px;">
+            <div>
+              <h1>Felsefe &amp; Sakin Okuma Kütüphanesi</h1>
+              <p class="small muted">Gürültüsüz, dikkat dağıtmayan okuma alanı. Kamu malı klasik eserlerden Türkçe bölüm uyarlamaları ve yansıma notları.</p>
+            </div>
+            <button id="libraryOpenDiscussBtn" class="btn btn-soft btn-sm" type="button">#felsefe-ve-kitaplar →</button>
+          </div>
+
+          <div class="between" style="flex-wrap:wrap;gap:10px;">
+            <div id="librarySchoolChips" class="filter-row horiz-scroll" role="tablist" aria-label="Akımlar"></div>
+            <input id="librarySearchInput" class="search-minimal field-input" type="search" placeholder="Kitap veya filozof ara…" aria-label="Kitap ara" style="max-width:260px;width:100%;" />
+          </div>
+
+          <div id="libraryGrid" class="library-grid"></div>
+        </div>
+
+        <article id="libraryReaderView" class="reader-shell hidden">
+          <div class="reader-topbar">
+            <button id="readerBackBtn" class="btn btn-ghost btn-sm" type="button">← Kitaplığa dön</button>
+            <div class="row-gap" style="gap:4px;">
+              <button id="readerFontDecBtn" class="icon-btn" type="button" title="Yazıyı küçült" aria-label="Yazıyı küçült" style="font-size:0.86rem;font-weight:700;border:1px solid var(--rule);">A−</button>
+              <button id="readerFontIncBtn" class="icon-btn" type="button" title="Yazıyı büyüt" aria-label="Yazıyı büyüt" style="font-size:0.96rem;font-weight:700;border:1px solid var(--rule);">A+</button>
+              <button id="readerSaveBtn" class="btn btn-ghost btn-sm" type="button">Kaydet</button>
+              <button id="readerDoneBtn" class="btn btn-soft btn-sm" type="button">Okundu</button>
+            </div>
+          </div>
+
+          <div id="readerContent" class="reader-content"></div>
+
+          <div class="reader-nav between">
+            <button id="readerPrevBtn" class="btn btn-ghost btn-sm" type="button">← Önceki bölüm</button>
+            <span id="readerProgressText" class="tiny muted num"></span>
+            <button id="readerNextBtn" class="btn btn-primary solid-cta btn-sm" type="button">Sonraki bölüm →</button>
+          </div>
+
+          <div class="surface-card stack-xs" style="margin-top:16px;">
+            <strong class="small">Kişisel okuma notun <span class="tiny muted">(yalnızca bu cihazda saklanır)</span></strong>
+            <textarea id="readerNoteInput" rows="3" maxlength="1000" class="field-input" placeholder="Bu bölümde sana ne iyi geldi, hangi cümleyi aklında tutmak istersin?"></textarea>
+            <div class="between" style="flex-wrap:wrap;gap:8px;margin-top:4px;">
+              <span id="readerNoteSaved" class="tiny muted"></span>
+              <button id="readerDiscussBtn" class="text-link" type="button">Bu kitap üzerine #felsefe-ve-kitaplar’da konuş →</button>
+            </div>
+          </div>
+        </article>
+      </section>
+
       <!-- PANEL 2: AI FIRST AID & LEGAL (Codex calm plain-chat) -->
       <section id="panel-ai" class="panel">
         <div class="plain-chat" id="aiPlainChat">
@@ -367,13 +457,13 @@
     <!-- ================= MOBILE 5-TAB BOTTOM BAR ================= -->
     <nav class="mobile-bottom-nav" aria-label="Mobil Alt Menü">
       <button class="mob-tab active" data-mob-mode="feed" type="button" id="mobTabFeed"></button>
-      <button class="mob-tab" data-mob-mode="forum" type="button" id="mobTabForum"></button>
-      <button class="mob-tab mob-tab-fab" type="button" id="mobComposeBtn" aria-label="Yeni konu aç"></button>
-      <button class="mob-tab" data-mob-mode="ai" type="button" id="mobTabAi"></button>
-      <button class="mob-tab" data-mob-mode="friends" type="button" id="mobTabFriends">
-        <span id="mobTabFriendsInner"></span>
+      <button class="mob-tab" data-mob-mode="rooms" type="button" id="mobTabRooms">
+        <span id="mobTabRoomsInner"></span>
         <span id="mobReqBadge" class="mob-badge hidden">0</span>
       </button>
+      <button class="mob-tab mob-tab-fab" type="button" id="mobComposeBtn" aria-label="Yeni konu aç"></button>
+      <button class="mob-tab" data-mob-mode="library" type="button" id="mobTabLibrary"></button>
+      <button class="mob-tab" data-mob-mode="ai" type="button" id="mobTabAi"></button>
     </nav>
   </div>
 
@@ -644,8 +734,10 @@
 
   <script src="./art.js"></script>
   <script src="./theme.js"></script>
+  <script src="./library.js"></script>
   <script src="./sync-engine.js"></script>
   <script src="./static-backend.js"></script>
+  <script src="./rooms-library.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

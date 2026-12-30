@@ -53,6 +53,22 @@
       "short": "İş bulma, maddi bağımsızlık, barınma ve sosyal destek deneyimleri.",
       "description": "Kendi ayakları üzerinde durmak, iş/kurs imkanları ve barınma çözümleri.",
       "default_topic": "ekonomik_barinma"
+    },
+    {
+      "slug": "felsefe-ve-kitaplar",
+      "name": "k/FelsefeVeKitaplar",
+      "title": "Felsefe ve Kitaplar",
+      "short": "Stoacılık, varoluş, etik, okuma notları ve kitap üzerine sakin sohbet.",
+      "description": "Kütüphanedeki eserler, altı çizili cümleler ve derin ama yargısız düşünce sohbeti.",
+      "default_topic": "psikolojik_destek"
+    },
+    {
+      "slug": "gece-nobeti",
+      "name": "k/GeceNobeti",
+      "title": "Gece Nöbeti",
+      "short": "Uyuyamayanlar, çayını alanlar ve sessiz bir eşlik arayanlar için canlı kanal.",
+      "description": "Geç saatlerde kafası dolu olanların baskısız sohbet edebildiği sakin oda.",
+      "default_topic": "duygusal_yalnizlik"
     }
   ],
   "MOOD_TAGS": [
@@ -630,7 +646,7 @@
     const t = "2026-12-11T05:15:47+00:00";
     const h = demoHash("1234");
     return {
-      seq: { user: 4, post: 6, comment: 4, opt: 4, fr: 1, dm: 2, rep: 0, ai: 0, survey: 6, reg: SEED_REGIONAL_STATS.length },
+      seq: { user: 4, post: 6, comment: 4, opt: 4, fr: 1, dm: 2, rmsg: 6, rep: 0, ai: 0, survey: 6, reg: SEED_REGIONAL_STATS.length },
       rooms: META.ROOMS.map((r) => ({ ...r, created_by: null, created_at: t })),
       users: [
         { id: 1, alias: "GeceMavisi", passcode_hash: h, mood_tag: "kararli", need_tag: "hukuki_destek", bio_note: "6284 konusunda kendi yaşadıklarımı paylaşabilirim.", consent_accepted: 1, is_adult_confirmed: 1, created_at: t },
@@ -677,6 +693,14 @@
         { id: 1, sender_id: 1, receiver_id: 2, content: "Merhaba, kabul ettiğin için teşekkürler. Bugün nasıl gidiyor?", created_at: t },
         { id: 2, sender_id: 2, receiver_id: 1, content: "Selam! Burada takma adla bile gerçek bir nefes alanı olması çok iyi hissettiriyor.", created_at: t },
       ],
+      room_messages: [
+        { id: 1, room_slug: "genel", author_id: 2, reply_to_id: null, content: "Hoş geldiniz! Burası Discord tarzı sakin kanal akışı — istediğiniz odayı seçip baskısız sohbet edebilirsiniz.", reactions: { heart: 3 }, created_at: "2026-12-29T18:00:00+03:00" },
+        { id: 2, room_slug: "genel", author_id: 1, reply_to_id: 1, content: "Gerçekten çok ferah olmuş, bildirim gürültüsü yok sadece samimi sohbet var.", reactions: { spark: 2 }, created_at: "2026-12-29T18:04:00+03:00" },
+        { id: 3, room_slug: "felsefe-ve-kitaplar", author_id: 2, reply_to_id: null, content: "Marcus Aurelius'un 'İç Kale' bölümünü az önce okudum; dışarıdaki herkesin sakin olmasını beklemeyi bırakınca omuzlarım gevşedi.", reactions: { idea: 4, heart: 2 }, created_at: "2026-12-29T19:10:00+03:00" },
+        { id: 4, room_slug: "felsefe-ve-kitaplar", author_id: 3, reply_to_id: 3, content: "Ben de Laozi'nin 'Boşluğun Faydası' bölümüne bayıldım. Dolu bardak gerçekten yeni bir şey taşımıyor.", reactions: { heart: 3 }, created_at: "2026-12-29T19:16:00+03:00" },
+        { id: 5, room_slug: "gece-nobeti", author_id: 4, reply_to_id: null, content: "Uyku tutmayan varsa burada sessizce çay eşliğinde takılalım.", reactions: { heart: 2 }, created_at: "2026-12-29T23:20:00+03:00" },
+        { id: 6, room_slug: "hukuki-haklar", author_id: 1, reply_to_id: null, content: "6284 dilekçesinde adres ve iletişim gizliliği talebiyle ilgili sorusu olan yazabilir.", reactions: { idea: 5 }, created_at: "2026-12-29T19:40:00+03:00" },
+      ],
       blocks: [],
       reports: [],
       ai_messages: [],
@@ -702,6 +726,22 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (!Array.isArray(parsed.post_reactions)) parsed.post_reactions = [];
+          if (!Array.isArray(parsed.room_messages)) {
+            parsed.room_messages = createSeedState().room_messages;
+            parsed.seq = parsed.seq || {};
+            parsed.seq.rmsg = Math.max(Number(parsed.seq.rmsg || 0), 6);
+            dirty = true;
+          }
+          if (Array.isArray(parsed.rooms)) {
+            const existingSlugs = new Set(parsed.rooms.map((r) => r.slug));
+            const tNow = "2026-12-11T05:15:47+00:00";
+            for (const mr of META.ROOMS) {
+              if (!existingSlugs.has(mr.slug)) {
+                parsed.rooms.push({ ...mr, created_by: null, created_at: tNow });
+                dirty = true;
+              }
+            }
+          }
           let dirty = false;
           const cardMap = { 1: DEMO_CARDS.night_window, 2: DEMO_CARDS.legal_6284, 3: DEMO_CARDS.breathing_card };
           if (Array.isArray(parsed.posts)) {
@@ -1015,6 +1055,7 @@
     const u = new URL(rawUrl, "https://basihamam.github.io");
     const path = u.pathname;
     const data = options.body ? (typeof options.body === "string" ? JSON.parse(options.body) : options.body) : {};
+    let m;
 
     if (method === "GET" && path === "/api/health") return { status: "ok", mode: "static_demo" };
 
@@ -1031,6 +1072,84 @@
         emergency_contacts: META.EMERGENCY_CONTACTS,
         legal_pathways: META.LEGAL_PATHWAYS,
         consent_text: META.CONSENT_TEXT,
+      };
+    }
+
+    if (method === "GET" && (m = path.match(/^\/api\/rooms\/([a-z0-9-]+)\/messages$/))) {
+      const slug = m[1];
+      const me = currentUser(db);
+      const room = db.rooms.find((r) => r.slug === slug);
+      if (!room) throw new Error("Oda bulunamadı.");
+      const list = (Array.isArray(db.room_messages) ? db.room_messages : [])
+        .filter((rm) => rm.room_slug === slug && (!me || !isBlocked(db, me.id, rm.author_id)))
+        .sort((a, b) => Date.parse(a.created_at || 0) - Date.parse(b.created_at || 0) || a.id - b.id)
+        .slice(-200);
+      const byId = new Map(list.map((x) => [x.id, x]));
+      const enriched = list.map((rm) => {
+        const author = db.users.find((u) => u.id === rm.author_id);
+        const parent = rm.reply_to_id ? byId.get(rm.reply_to_id) : null;
+        const pAuth = parent ? db.users.find((u) => u.id === parent.author_id) : null;
+        return {
+          ...rm,
+          author_alias: author ? author.alias : "Anonim",
+          author_mood: author ? author.mood_tag : "sohbet",
+          reply_alias: pAuth ? pAuth.alias : null,
+          reply_excerpt: parent ? String(parent.content || "").slice(0, 72) : null,
+          reactions: rm.reactions && typeof rm.reactions === "object" ? rm.reactions : {},
+        };
+      });
+      return { room, messages: enriched };
+    }
+
+    if (method === "POST" && (m = path.match(/^\/api\/rooms\/([a-z0-9-]+)\/messages$/))) {
+      const me = requireUser(db);
+      const slug = m[1];
+      const room = db.rooms.find((r) => r.slug === slug);
+      if (!room) throw new Error("Oda bulunamadı.");
+      const content = String(data.content || "").trim();
+      if (!content || content.length > 2000) throw new Error("Mesaj 1 ile 2000 karakter arasında olmalıdır.");
+      const mod = moderateText(content, "comment");
+      if (!mod.allowed) throw new Error(mod.reason);
+      if (!Array.isArray(db.room_messages)) db.room_messages = [];
+      db.seq.rmsg = Number(db.seq.rmsg || db.room_messages.reduce((mx, x) => Math.max(mx, Number(x.id || 0)), 0)) + 1;
+      const replyToId = data.reply_to_id != null && db.room_messages.some((x) => x.id === Number(data.reply_to_id) && x.room_slug === slug)
+        ? Number(data.reply_to_id)
+        : null;
+      const msg = {
+        id: db.seq.rmsg,
+        room_slug: slug,
+        author_id: me.id,
+        reply_to_id: replyToId,
+        content,
+        reactions: {},
+        created_at: nowIso(),
+      };
+      db.room_messages.push(msg);
+      saveDb(db);
+      return { message: { ...msg, author_alias: me.alias }, triage_level: mod.crisis_level };
+    }
+
+    if (method === "POST" && (m = path.match(/^\/api\/rooms\/([a-z0-9-]+)\/messages\/(\d+)\/react$/))) {
+      const me = requireUser(db);
+      const slug = m[1];
+      const mid = Number(m[2]);
+      const rkey = String(data.reaction || "").trim();
+      if (!["heart", "spark", "idea"].includes(rkey)) throw new Error("Geçersiz tepki.");
+      if (!Array.isArray(db.room_messages)) db.room_messages = [];
+      const rm = db.room_messages.find((x) => x.id === mid && x.room_slug === slug);
+      if (!rm) throw new Error("Mesaj bulunamadı.");
+      if (!rm.reactions || typeof rm.reactions !== "object") rm.reactions = {};
+      rm.reactions[rkey] = Math.max(0, Number(rm.reactions[rkey] || 0)) + 1;
+      saveDb(db);
+      return { reactions: rm.reactions };
+    }
+
+    if (method === "GET" && path === "/api/rooms") {
+      return {
+        rooms: db.rooms.map((r) => ({
+          ...r,
+          message_count: (Array.isArray(db.room_messages) ? db.room_messages : []).filter((x) => x.room_slug === r.slug).length,
+        })),
       };
     }
 
@@ -1138,7 +1257,6 @@
       return { posts: rows };
     }
 
-    let m;
     if (method === "GET" && (m = path.match(/^\/api\/posts\/(\d+)$/))) {
       const pid = Number(m[1]);
       const me = currentUser(db);

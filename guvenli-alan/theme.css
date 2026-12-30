@@ -2305,3 +2305,282 @@ button:active {
   :root[data-look="lavanta"] .post-card { padding: 16px 15px 12px; }
   .post-foot { gap: 12px; }
 }
+
+/* ---------- DISCORD-STYLE LIVE ROOMS (ODALAR) ---------- */
+.top-nav { gap: clamp(10px, 1.5vw, 22px); }
+
+.discord-shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  height: calc(100vh - var(--header-h) - var(--safe-top) - 52px);
+  height: calc(100dvh - var(--header-h) - var(--safe-top) - 52px);
+  min-height: 460px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--bg);
+}
+:root[data-look="sade"] .discord-shell {
+  border-radius: 0;
+  border-inline: 0;
+}
+:root[data-look="lavanta"] .discord-shell {
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.discord-rail {
+  border-right: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-2);
+}
+:root[data-look="sade"] .discord-rail { background: var(--bg); }
+.discord-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  min-height: 52px;
+}
+.discord-channel-list {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 8px;
+}
+.dc-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+.dc-group-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 2px 10px 4px;
+}
+.dc-channel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--secondary);
+  text-align: left;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+.dc-channel.active {
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 650;
+}
+@media (hover: hover) {
+  .dc-channel:hover { background: var(--surface-hover); color: var(--ink); }
+  .dc-channel.active:hover { background: var(--accent-tint); color: var(--accent); }
+}
+.dc-ch-icon { display: inline-flex; flex-shrink: 0; opacity: 0.85; }
+.dc-ch-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-ch-count {
+  font-size: 0.71rem;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.discord-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.discord-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--rule);
+}
+.discord-topic-bar {
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface-2);
+}
+:root[data-look="sade"] .discord-topic-bar { background: transparent; }
+
+.discord-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dc-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 4px 6px;
+  border-radius: 10px;
+}
+.dc-msg.compact { margin-top: -8px; padding-top: 1px; }
+@media (hover: hover) {
+  .dc-msg:hover { background: var(--surface-2); }
+}
+.dc-msg-av { width: 36px; flex-shrink: 0; }
+.dc-msg-body { flex: 1; min-width: 0; }
+.dc-msg-meta { display: flex; align-items: baseline; gap: 8px; font-size: 0.88rem; margin-bottom: 2px; }
+.dc-msg-text { font-size: 0.94rem; line-height: 1.56; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dc-reply-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: var(--muted);
+  border-left: 2px solid var(--accent);
+  padding-left: 7px;
+  margin-bottom: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dc-msg-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.dc-rx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+.dc-rx-btn.has { border-color: var(--rule-strong); background: var(--surface-2); color: var(--ink); }
+@media (hover: hover) {
+  .dc-rx-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); }
+}
+.discord-reply-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--rule);
+  background: var(--accent-tint);
+  color: var(--ink);
+}
+.discord-composer { padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--rule); border-bottom: 0; }
+.discord-guest-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--rule);
+  background: var(--surface-2);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 820px) {
+  .discord-shell {
+    grid-template-columns: 1fr;
+    height: calc(100vh - var(--header-h) - var(--safe-top) - 82px - var(--safe-bottom));
+    height: calc(100dvh - var(--header-h) - var(--safe-top) - 82px - var(--safe-bottom));
+    min-height: 360px;
+    border-radius: 0;
+    border-inline: 0;
+  }
+  .discord-rail { display: none; }
+}
+
+/* ---------- PHILOSOPHY & CALM READING LIBRARY (KİTAPLIK) ---------- */
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+.book-card {
+  display: flex;
+  align-items: stretch;
+  text-align: left;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+  transition: border-color 150ms ease, transform 150ms ease;
+  padding: 0;
+}
+:root[data-look="sade"] .book-card { border-radius: 6px; }
+@media (hover: hover) {
+  .book-card:hover { border-color: var(--spine, var(--accent)); transform: translateY(-1px); }
+}
+.book-spine { width: 6px; flex-shrink: 0; background: var(--spine, var(--accent)); }
+.book-card-body {
+  flex: 1;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.book-card-body h3 { font-size: 1.02rem; color: var(--ink); margin-top: 2px; }
+.book-summary {
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+.reader-shell { max-width: 720px; margin: 0 auto; }
+.reader-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 20px;
+}
+.reader-content { --reader-size: 17px; }
+.reader-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.reader-chapter-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.reader-prose p {
+  font-size: var(--reader-size);
+  line-height: 1.82;
+  color: var(--secondary);
+  margin-bottom: 16px;
+  text-wrap: pretty;
+}
+.reader-quote {
+  margin: 22px 0;
+  padding: 14px 18px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-tint);
+  border-radius: 0 12px 12px 0;
+  font-style: italic;
+  font-size: calc(var(--reader-size) + 1px);
+  line-height: 1.65;
+  color: var(--ink);
+}
+.reader-nav {
+  padding: 18px 0;
+  border-top: 1px solid var(--rule);
+  margin-top: 10px;
+  flex-wrap: wrap;
+}

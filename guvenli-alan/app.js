@@ -213,7 +213,8 @@
   function hydrateStaticIcons() {
     $("#navIcFeed").innerHTML = icon("home", 18);
     $("#navIcForum").innerHTML = icon("forum", 18);
-    $("#navIcPoll").innerHTML = icon("poll", 18);
+    if ($("#navIcRooms")) $("#navIcRooms").innerHTML = icon("hash", 18);
+    if ($("#navIcLibrary")) $("#navIcLibrary").innerHTML = icon("book", 18);
     $("#navIcAi").innerHTML = icon("ai", 18);
     $("#navIcChat").innerHTML = icon("chat", 18);
     $("#navIcSettings").innerHTML = icon("settings", 18);
@@ -245,10 +246,10 @@
     $("#dmSendBtn").innerHTML = icon("send", 20);
 
     $("#mobTabFeed").innerHTML = `${icon("home", 20)}<span>Akış</span>`;
-    $("#mobTabForum").innerHTML = `${icon("forum", 20)}<span>Forum</span>`;
+    if ($("#mobTabRoomsInner")) $("#mobTabRoomsInner").innerHTML = `<span style="display:flex;flex-direction:column;align-items:center;gap:3px;">${icon("hash", 20)}<span>Odalar</span></span>`;
     $("#mobComposeBtn").innerHTML = `<span class="mob-fab-circle">${icon("plus", 20)}</span>`;
+    if ($("#mobTabLibrary")) $("#mobTabLibrary").innerHTML = `${icon("book", 20)}<span>Kitap</span>`;
     $("#mobTabAi").innerHTML = `${icon("ai", 20)}<span>AI</span>`;
-    $("#mobTabFriendsInner").innerHTML = `<span style="display:flex;flex-direction:column;align-items:center;gap:3px;">${icon("chat", 20)}<span>DM</span></span>`;
   }
 
   /* ================= IN-APP PROMPT SHEET ================= */
@@ -444,6 +445,7 @@
       if (state.sort === "match") state.sort = "active";
       $("#aiGuestNotice").textContent = "Giriş yapmadan deneme modundasın; sohbetin hesabına kaydedilmez.";
     }
+    window.GARoomsLibrary?.onUserChange();
     renderMoodPanel();
   }
 
@@ -535,6 +537,10 @@
       loadPosts();
     } else if (mode === "ai") {
       loadAiHistory();
+    } else if (mode === "rooms") {
+      window.GARoomsLibrary?.openRooms();
+    } else if (mode === "library") {
+      window.GARoomsLibrary?.openLibrary();
     } else if (mode === "friends") {
       loadFriends();
     } else if (mode === "settings") {
@@ -1777,6 +1783,24 @@
       };
     }
 
+    if (window.GASync) {
+      window.GASync.onStatus(renderSyncPanelState);
+    }
+    window.GARoomsLibrary?.init({
+      api,
+      getState: () => state,
+      toast,
+      escapeHtml,
+      openAuthModal,
+      openNewRoomModal,
+      switchMode,
+      selectForumRoom: selectRoom,
+      timeAgo,
+      sizeTextarea,
+      openModal: (id) => $(`#${id}`)?.classList.remove("hidden"),
+      closeModal: (id) => $(`#${id}`)?.classList.add("hidden"),
+    });
+
     window.addEventListener("guvenli:syncupdate", async () => {
       try {
         const boot = await api("/api/bootstrap");
@@ -1788,6 +1812,8 @@
           const dmDraft = $("#dmInput")?.value || "";
           await loadFriends();
           if ($("#dmInput") && dmDraft && !$("#dmInput").value) $("#dmInput").value = dmDraft;
+        } else if (state.mode === "rooms") {
+          window.GARoomsLibrary?.onSyncUpdate();
         } else if (state.activePostId) {
           await refreshThreadView(true);
         } else if (["feed", "forum", "pollqa"].includes(state.mode)) {
@@ -1870,6 +1896,10 @@
       switchMode("settings");
       if (history?.replaceState) history.replaceState(null, "", location.pathname + location.search);
       setTimeout(() => $("#syncSettingsCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    } else if (location.hash === "#rooms") {
+      switchMode("rooms");
+    } else if (location.hash === "#library") {
+      switchMode("library");
     } else {
       applyComposerDeepLink();
     }

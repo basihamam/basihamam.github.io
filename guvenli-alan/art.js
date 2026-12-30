@@ -50,6 +50,7 @@
     eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 .01 0",
     alert: "M12 3 2 20h20L12 3ZM12 10v4M12 17h.01",
     sparkles: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z",
+    bulb: "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.7.5 1 1.2 1 2v.3h6v-.3c0-.8.3-1.5 1-2A7 7 0 0 0 12 2Z",
   };
 
   const ROOM_ICON_MAP = {
@@ -59,6 +60,8 @@
     "aile-ici-siddet": "shield",
     "psikolojik-dayanisma": "moon",
     "ekonomik-bagimsizlik": "sun",
+    "felsefe-ve-kitaplar": "book",
+    "gece-nobeti": "sparkles",
   };
 
   const ROOM_TILE_MAP = {
@@ -68,6 +71,8 @@
     "aile-ici-siddet": 3,
     "psikolojik-dayanisma": 4,
     "ekonomik-bagimsizlik": 5,
+    "felsefe-ve-kitaplar": 4,
+    "gece-nobeti": 2,
   };
 
   function icon(name, size = 19, cls = "") {

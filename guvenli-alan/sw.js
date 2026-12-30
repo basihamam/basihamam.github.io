@@ -1,5 +1,5 @@
 /* Güvenli Alan — Lightweight Offline/PWA Service Worker (iOS Safari & Android Chrome) */
-const CACHE_NAME = "guvenlialan-pwa-v8";
+const CACHE_NAME = "guvenlialan-pwa-v9";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,8 @@ const CORE_ASSETS = [
   "./theme.css",
   "./theme.js",
   "./art.js",
+  "./library.js",
+  "./rooms-library.js",
   "./app.js",
   "./analiz.js",
   "./sync-engine.js",

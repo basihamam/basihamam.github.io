@@ -424,6 +424,56 @@
       localDMs.sort((a, b) => Date.parse(a.created_at || 0) - Date.parse(b.created_at || 0) || Number(a.id) - Number(b.id));
     }
 
+    // Discord-style Room Messages by (room_slug, author_alias, content, created_at)
+    const localRMsgs = ensureArr(out, "room_messages");
+    const rmMap = new Map();
+    const rmKey = (rm, aliasLookup) =>
+      `${rm.room_slug}|${aliasLookup(rm.author_id)}|${String(rm.content || "").trim()}|${rm.created_at || ""}`;
+    localRMsgs.forEach((rm) => {
+      bumpSeq("rmsg", rm.id);
+      rmMap.set(rmKey(rm, (id) => userAliasByLocalId.get(Number(id)) || ""), rm);
+    });
+    const remoteRmToLocal = new Map();
+    asArray(remoteDb.room_messages).forEach((rrm) => {
+      if (!rrm || !rrm.room_slug || !rrm.content) return;
+      const ak = remoteUserAlias.get(Number(rrm.author_id)) || "";
+      const k = `${rrm.room_slug}|${ak}|${String(rrm.content || "").trim()}|${rrm.created_at || ""}`;
+      if (rmMap.has(k)) {
+        const lrm = rmMap.get(k);
+        remoteRmToLocal.set(Number(rrm.id), Number(lrm.id));
+        if (rrm.reactions && typeof rrm.reactions === "object") {
+          if (!lrm.reactions || typeof lrm.reactions !== "object") lrm.reactions = {};
+          for (const [rk, rv] of Object.entries(rrm.reactions)) {
+            if (Number(rv || 0) > Number(lrm.reactions[rk] || 0)) {
+              lrm.reactions[rk] = Number(rv);
+              changed = true;
+            }
+          }
+        }
+      } else {
+        const localAuthor = mapUid(rrm.author_id);
+        if (!localAuthor) return;
+        out.seq.rmsg = Number(out.seq.rmsg || 0) + 1;
+        const newId = out.seq.rmsg;
+        const copy = {
+          id: newId,
+          room_slug: rrm.room_slug,
+          author_id: localAuthor,
+          reply_to_id: rrm.reply_to_id ? (remoteRmToLocal.get(Number(rrm.reply_to_id)) || null) : null,
+          content: String(rrm.content),
+          reactions: rrm.reactions && typeof rrm.reactions === "object" ? { ...rrm.reactions } : {},
+          created_at: rrm.created_at || new Date().toISOString(),
+        };
+        localRMsgs.push(copy);
+        rmMap.set(k, copy);
+        remoteRmToLocal.set(Number(rrm.id), newId);
+        changed = true;
+      }
+    });
+    if (changed) {
+      localRMsgs.sort((a, b) => Date.parse(a.created_at || 0) - Date.parse(b.created_at || 0) || Number(a.id) - Number(b.id));
+    }
+
     // Blocks
     addUnique(
       "blocks",
