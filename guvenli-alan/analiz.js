@@ -855,7 +855,7 @@
     const cfg = window.GASync ? window.GASync.loadConfig() : null;
     if (badge) {
       if (st.state === "connected") {
-        badge.textContent = cfg?.mode === "api" ? "Sunucu API" : (cfg?.isDefault ? "Canlı · faruk-e6aed" : "Canlı Bağlı");
+        badge.textContent = cfg?.mode === "api" ? "Sunucu API" : "Canlı";
         badge.className = "pill pill-live sync-pill-link";
       } else if (st.state === "connecting") {
         badge.textContent = "Bağlanıyor…";
@@ -864,9 +864,10 @@
         badge.textContent = "Çevrimdışı";
         badge.className = "pill pill-err sync-pill-link";
       } else {
-        badge.textContent = "Yerel Demo";
-        badge.className = "pill sync-pill-link";
+        badge.textContent = "Bağlanıyor…";
+        badge.className = "pill pill-warn sync-pill-link";
       }
+      badge.title = st.message || "Otomatik canlı bağlantı";
     }
     if (footer && st.state === "connected") footer.textContent = st.message;
   }

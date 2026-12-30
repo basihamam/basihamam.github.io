@@ -75,8 +75,8 @@
       const raw = localStorage.getItem(SYNC_CFG_KEY);
       if (!raw) return defaultFirebaseConfig();
       const cfg = JSON.parse(raw);
-      if (!cfg || !cfg.mode) return defaultFirebaseConfig();
-      if (cfg.mode === "off") return null;
+      // Always auto-connect visitors to the live database (even if an older session saved mode:"off")
+      if (!cfg || !cfg.mode || cfg.mode === "off") return defaultFirebaseConfig();
       return cfg;
     } catch {
       return defaultFirebaseConfig();
@@ -561,7 +561,7 @@
       const remoteEtag = getRes.headers.get("ETag") || getRes.headers.get("etag") || "";
       if (!pushFirst && remoteEtag && remoteEtag === lastRemoteEtag && remoteEtag !== "null_etag") {
         const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-        emitStatus("connected", `Canlı bağlı · Oda: ${sanitizeChannel(cfg.channel)} · Son: ${nowStr}`);
+        emitStatus("connected", `Otomatik canlı · Son: ${nowStr}`);
         return { ok: true, changed: false, pushed: false, skippedByEtag: true };
       }
 
@@ -580,9 +580,8 @@
         }
       }
 
-      // Check whether remote needs our changes (empty channel, explicit pushFirst, or missing records)
+      // Only push when remote is empty or local actually has records missing on remote
       const remoteNeedsPush =
-        pushFirst ||
         !remoteHasData ||
         mergeDatabases(remoteData, workingDb, null).changed;
 
@@ -613,11 +612,11 @@
       }
 
       const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      emitStatus("connected", `Canlı bağlı · Oda: ${sanitizeChannel(cfg.channel)} · Son: ${nowStr}`);
+      emitStatus("connected", `Otomatik canlı · Son: ${nowStr}`);
       if (localChanged) emitDataUpdated();
       return { ok: true, changed: localChanged, pushed: remoteNeedsPush };
     } catch (err) {
-      emitStatus("error", err.message || "Senkronizasyon hatası");
+      emitStatus("error", err.message || "Bağlantı kesildi, yeniden deneniyor…");
       return { ok: false, error: err.message };
     } finally {
       syncing = false;
@@ -631,7 +630,7 @@
     pollTimer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       syncWithFirebase(false);
-    }, 4000);
+    }, 3000);
   }
 
   function stopPolling() {
@@ -765,11 +764,33 @@
     return cfg && cfg.mode === "api" && cfg.url ? cfg.url : "";
   }
 
+  let autoListenersBound = false;
+  function bindAutoReconnectListeners() {
+    if (autoListenersBound || typeof window === "undefined") return;
+    autoListenersBound = true;
+    window.addEventListener("online", () => {
+      const c = loadConfig();
+      if (c && c.mode === "firebase") {
+        lastRemoteEtag = "";
+        emitStatus("connecting", "Yeniden bağlanılıyor…");
+        syncWithFirebase(true);
+      }
+    });
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && loadConfig()?.mode === "firebase") {
+          syncWithFirebase(false);
+        }
+      });
+    }
+  }
+
   function init() {
     const fromHash = tryApplyHashConfig();
     const cfg = loadConfig();
+    bindAutoReconnectListeners();
     if (cfg && cfg.mode === "firebase") {
-      emitStatus("connecting", `Canlı demo bağlanıyor (${sanitizeChannel(cfg.channel)})…`);
+      emitStatus("connecting", "Canlı veritabanına otomatik bağlanılıyor…");
       syncWithFirebase(false);
       startPolling();
       return { fromHash, cfg };

@@ -577,7 +577,7 @@
           </div>` : ""}
         ${imgs.slice(0, 3).map((src, idx) => `
           <button type="button" class="gal-item open-lightbox-btn" data-pid="${p.id}" data-idx="${idx}" aria-label="Görseli büyüt (${idx + 1}/${imgs.length})">
-            <img src="${src}" loading="lazy" decoding="async" alt="Anonim paylaşılan görsel ${idx + 1}" />
+            <img src="${src}" alt="Anonim paylaşılan görsel ${idx + 1}" />
           </button>`).join("")}
       </div>`;
   }
@@ -1685,54 +1685,43 @@
 
   function renderSyncPanelState(st) {
     const badge = $("#syncStatusBadge");
+    const feedBadge = $("#feedSyncBadge");
     const detail = $("#syncStatusDetail");
-    const defBtn = $("#syncDefaultBtn");
-    const nowBtn = $("#syncNowBtn");
-    const copyBtn = $("#syncCopyLinkBtn");
-    const discBtn = $("#syncDisconnectBtn");
-    const cfg = window.GASync ? window.GASync.loadConfig() : null;
+
+    let text = "Bağlanıyor…";
+    let feedText = "Bağlanıyor…";
+    let cls = "pill pill-warn";
+    if (st.state === "connected") {
+      text = "Canlı · Otomatik";
+      feedText = "Canlı";
+      cls = "pill pill-live";
+    } else if (st.state === "error") {
+      text = "Yeniden bağlanıyor…";
+      feedText = "Çevrimdışı";
+      cls = "pill pill-err";
+    }
 
     if (badge) {
-      if (st.state === "connected") {
-        badge.textContent = cfg?.mode === "api" ? "Sunucu API" : (cfg?.isDefault ? "Canlı · faruk-e6aed" : "Canlı Bağlı");
-        badge.className = "pill pill-live";
-      } else if (st.state === "connecting") {
-        badge.textContent = "Bağlanıyor…";
-        badge.className = "pill pill-warn";
-      } else if (st.state === "error") {
-        badge.textContent = "Bağlantı Hatası";
-        badge.className = "pill pill-err";
-      } else {
-        badge.textContent = "Yerel Demo";
-        badge.className = "pill";
-      }
+      badge.textContent = text;
+      badge.className = cls;
+    }
+    if (feedBadge) {
+      feedBadge.textContent = feedText;
+      feedBadge.className = `${cls} live-status-pill`;
+      feedBadge.title = st.message || "Otomatik canlı bağlantı";
     }
     if (detail) detail.textContent = st.message || "";
-    const isFb = Boolean(cfg && cfg.mode === "firebase");
-    if (defBtn) defBtn.classList.toggle("hidden", isFb && cfg.url === window.GASync.DEFAULT_FIREBASE_URL);
-    if (nowBtn) nowBtn.classList.toggle("hidden", !isFb);
-    if (copyBtn) copyBtn.classList.toggle("hidden", !cfg);
-    if (discBtn) discBtn.classList.toggle("hidden", !cfg);
 
     const footer = $("#demoModeFooter");
     if (footer) {
       if (st.state === "connected") footer.textContent = st.message;
-      else footer.textContent = "Statik güvenli mod · Veriler yalnızca cihazında (localStorage) tutulur";
+      else if (st.state === "error") footer.textContent = "Bağlantı bekleniyor — internet gelince otomatik eşitlenir";
+      else footer.textContent = "Canlı veritabanına otomatik bağlanılıyor…";
     }
   }
 
   function hydrateSyncFormInputs() {
     if (!window.GASync) return;
-    const cfg = window.GASync.loadConfig();
-    if (cfg?.mode === "firebase") {
-      if ($("#syncFbUrl")) $("#syncFbUrl").value = cfg.url || window.GASync.DEFAULT_FIREBASE_URL || "";
-      if ($("#syncFbChannel")) $("#syncFbChannel").value = cfg.channel || "demo-ortak";
-    } else if (cfg?.mode === "api") {
-      if ($("#syncApiUrl")) $("#syncApiUrl").value = cfg.url || "";
-      if ($("#syncFbUrl") && !$("#syncFbUrl").value) $("#syncFbUrl").value = window.GASync.DEFAULT_FIREBASE_URL || "";
-    } else {
-      if ($("#syncFbUrl") && !$("#syncFbUrl").value) $("#syncFbUrl").value = window.GASync.DEFAULT_FIREBASE_URL || "";
-    }
     renderSyncPanelState(window.GASync.getStatus());
   }
 
@@ -1740,89 +1729,39 @@
     if (!window.GASync) return;
     window.GASync.onStatus(renderSyncPanelState);
 
-    $("#syncExportBtn").onclick = () => {
-      try {
-        const json = window.GASync.exportSnapshotJson();
-        const blob = new Blob([json], { type: "application/json;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `guvenli-alan-demo-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        toast("Demo verisi (.json) indirildi.");
-      } catch (err) {
-        showFeedback($("#syncFeedback"), err.message, false);
-      }
-    };
+    const feedBadge = $("#feedSyncBadge");
+    if (feedBadge) feedBadge.onclick = () => switchMode("settings");
 
-    $("#syncImportInput").onchange = async (e) => {
-      const f = (e.target.files || [])[0];
-      e.target.value = "";
-      if (!f) return;
-      try {
-        const text = await f.text();
-        const res = window.GASync.importSnapshotJson(text);
-        const boot = await api("/api/bootstrap");
-        state.meta = boot;
-        state.user = boot.user || null;
-        renderMetadataSelectors();
-        renderAuthState();
-        await loadPosts();
-        loadFriendsBadge();
-        showFeedback($("#syncFeedback"), `Birleştirildi: ${res.users} hesap, ${res.posts} konu, ${res.dms} DM.`, true);
-        toast("Mesajlar ve konular birleştirildi!");
-      } catch (err) {
-        showFeedback($("#syncFeedback"), err.message, false);
-      }
-    };
-
-    $("#syncFirebaseForm").onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        await window.GASync.connectFirebase(
-          $("#syncFbUrl").value,
-          $("#syncFbChannel").value,
-          $("#syncFbAuth").value
-        );
-        const boot = await api("/api/bootstrap");
-        state.meta = boot;
-        state.user = boot.user || null;
-        renderMetadataSelectors();
-        renderAuthState();
-        await loadPosts();
-        loadFriendsBadge();
-        showFeedback($("#syncFeedback"), "Canlı demo veritabanına bağlanıldı! Davet linkini arkadaşına gönderebilirsin.", true);
-      } catch (err) {
-        showFeedback($("#syncFeedback"), err.message, false);
-      }
-    };
-
-    $("#syncApiForm").onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        window.GASync.connectApiServer($("#syncApiUrl").value);
-        const boot = await api("/api/bootstrap");
-        state.meta = boot;
-        state.user = boot.user || null;
-        renderMetadataSelectors();
-        renderAuthState();
-        await loadPosts();
-        showFeedback($("#syncFeedback"), "Özel API sunucusuna bağlanıldı.", true);
-      } catch (err) {
-        window.GASync.disconnect();
-        showFeedback($("#syncFeedback"), `Sunucuya ulaşılamadı: ${err.message}`, false);
-      }
-    };
-
-    const defBtn = $("#syncDefaultBtn");
-    if (defBtn) {
-      defBtn.onclick = async () => {
+    const expBtn = $("#syncExportBtn");
+    if (expBtn) {
+      expBtn.onclick = () => {
         try {
-          await window.GASync.reconnectDefaultFirebase();
-          hydrateSyncFormInputs();
+          const json = window.GASync.exportSnapshotJson();
+          const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `guvenli-alan-demo-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          toast("Demo verisi (.json) indirildi.");
+        } catch (err) {
+          showFeedback($("#syncFeedback"), err.message, false);
+        }
+      };
+    }
+
+    const impInput = $("#syncImportInput");
+    if (impInput) {
+      impInput.onchange = async (e) => {
+        const f = (e.target.files || [])[0];
+        e.target.value = "";
+        if (!f) return;
+        try {
+          const text = await f.text();
+          const res = window.GASync.importSnapshotJson(text);
           const boot = await api("/api/bootstrap");
           state.meta = boot;
           state.user = boot.user || null;
@@ -1830,45 +1769,13 @@
           renderAuthState();
           await loadPosts();
           loadFriendsBadge();
-          showFeedback($("#syncFeedback"), "Varsayılan canlı veritabanına (faruk-e6aed) bağlanıldı!", true);
+          showFeedback($("#syncFeedback"), `Birleştirildi ve canlı DB'ye gönderildi: ${res.users} hesap, ${res.posts} konu, ${res.dms} DM.`, true);
+          toast("Mesajlar birleştirildi ve otomatik eşitlendi!");
         } catch (err) {
           showFeedback($("#syncFeedback"), err.message, false);
         }
       };
     }
-
-    $("#syncNowBtn").onclick = async () => {
-      const res = await window.GASync.syncNow();
-      if (res.ok) toast("Senkronizasyon tamamlandı.");
-      else if (res.error) showFeedback($("#syncFeedback"), res.error, false);
-    };
-
-    $("#syncCopyLinkBtn").onclick = async () => {
-      const link = window.GASync.buildShareLink();
-      if (!link) return;
-      try {
-        await navigator.clipboard.writeText(link);
-        toast("Davet linki kopyalandı! Arkadaşına gönder.");
-      } catch {
-        askActionPrompt({
-          title: "Davet Linki",
-          description: "Bu linki kopyalayıp arkadaşına gönder:",
-          defaultValue: link,
-          confirmLabel: "Tamam",
-        });
-      }
-    };
-
-    $("#syncDisconnectBtn").onclick = async () => {
-      window.GASync.disconnect();
-      const boot = await api("/api/bootstrap");
-      state.meta = boot;
-      state.user = boot.user || null;
-      renderMetadataSelectors();
-      renderAuthState();
-      await loadPosts();
-      toast("Yerel demo moduna dönüldü.");
-    };
 
     window.addEventListener("guvenli:syncupdate", async () => {
       try {

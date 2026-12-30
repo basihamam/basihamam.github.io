@@ -1852,6 +1852,44 @@ input[type="checkbox"] {
   text-decoration: none;
   white-space: nowrap;
 }
+.live-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  padding: 2px 9px;
+}
+.live-status-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.sync-backup-details {
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 600px) {
+  .live-status-pill {
+    width: 10px;
+    min-width: 10px;
+    height: 10px;
+    padding: 0;
+    font-size: 0;
+    line-height: 0;
+    gap: 0;
+    border-radius: 50%;
+  }
+  .live-status-pill::before {
+    width: 8px;
+    height: 8px;
+  }
+  .stream-toolbar { gap: 8px; }
+}
 body.modal-open {
   overflow: hidden;
   overscroll-behavior: none;

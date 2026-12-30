@@ -107,6 +107,7 @@
                   <span id="streamTitleText">Tüm konular</span>
                   <span id="browseChevronIcon" aria-hidden="true"></span>
                 </button>
+                <button id="feedSyncBadge" class="pill pill-live live-status-pill" type="button" title="Otomatik canlı senkronizasyon durumu">Bağlanıyor…</button>
 
                 <label class="sort-select-wrap" aria-label="Sıralama">
                   <span id="sortLeadIcon" class="sort-lead-ic" aria-hidden="true"></span>
@@ -321,59 +322,26 @@
 
           <div class="surface-card stack-sm" id="syncSettingsCard">
             <div class="between" style="flex-wrap:wrap;gap:8px;">
-              <h2>Canlı Demo Sunucu &amp; Veri Paylaşımı</h2>
-              <span id="syncStatusBadge" class="pill">Yerel Demo</span>
+              <h2>Otomatik Canlı Bağlantı</h2>
+              <span id="syncStatusBadge" class="pill pill-live">Bağlanıyor…</span>
             </div>
-            <p class="small muted">Varsayılan olarak ortak <strong>Firebase Realtime Database</strong> (<code>faruk-e6aed</code>) canlı senkronizasyonu açıktır; cihazlar arası hesaplar, konular, görseller, anketler ve DM’ler otomatik eşitlenir. İstersen aşağıdan yerel moda dönebilir, <strong>JSON aktarımı</strong> yapabilir ya da farklı bir Firebase/API sunucusu bağlayabilirsin.</p>
-            <div class="warning-inline tiny"><strong>Demo uyarısı:</strong> Bu senkronizasyon yalnızca test/demo mesajları içindir. Paylaşılan demo odasına erişen herkes test kayıtlarını görebilir; gerçek isim, adres veya hassas bilgi yazmayın. Kişisel AI sohbet geçmişi paylaşılmaz.</div>
+            <p class="small muted">Tüm hesaplar, paylaşımlar, görseller, yorumlar, anketler, DM’ler ve 81 il kayıtları ortak canlı veritabanıyla otomatik olarak eşitlenir. Kaydet veya senkronize et düğmesine basman gerekmez.</p>
+            <div id="syncStatusDetail" class="tiny muted">Canlı veritabanına otomatik bağlanılıyor…</div>
+            <div class="warning-inline tiny"><strong>Demo uyarısı:</strong> Paylaşılan demo odasına erişen herkes test kayıtlarını görebilir; gerçek isim, adres veya hassas bilgi yazmayın. Kişisel AI sohbet geçmişi cihazınızda kalır ve paylaşılmaz.</div>
 
-            <div class="sub-card stack-xs">
-              <strong class="small">1. Önceki mesajları hemen birleştir (sunucusuz)</strong>
-              <p class="tiny muted">Arkadaşın Ayarlar’dan <em>Dışa Aktar</em> ile <code>.json</code> dosyasını sana göndersin; sen <em>İçe Aktar</em> deyince eski hesapları, konuları ve mesajları mevcut verilerinle çakışmadan birleşir.</p>
-              <div class="row-gap">
-                <button id="syncExportBtn" class="btn btn-ghost btn-sm" type="button">Dışa Aktar (.json)</button>
-                <label class="btn btn-primary solid-cta btn-sm">
-                  <input id="syncImportInput" type="file" accept=".json,application/json" class="sr-only-file" />
-                  <span>İçe Aktar / Birleştir (.json)</span>
-                </label>
+            <details class="sync-backup-details">
+              <summary class="small" style="cursor:pointer;font-weight:600;color:var(--secondary);">İsteğe bağlı: JSON yedek aktarımı</summary>
+              <div class="stack-xs" style="margin-top:10px;">
+                <p class="tiny muted">Çevrimdışı yedek almak veya eski bir <code>.json</code> dosyasını mevcut canlı verilerle birleştirmek için kullanabilirsin.</p>
+                <div class="row-gap">
+                  <button id="syncExportBtn" class="btn btn-ghost btn-sm" type="button">Dışa Aktar (.json)</button>
+                  <label class="btn btn-soft btn-sm">
+                    <input id="syncImportInput" type="file" accept=".json,application/json" class="sr-only-file" />
+                    <span>İçe Aktar / Birleştir (.json)</span>
+                  </label>
+                </div>
               </div>
-            </div>
-
-            <form id="syncFirebaseForm" class="sub-card stack-xs">
-              <strong class="small">2. Canlı Online Demo DB (Firebase Realtime Database)</strong>
-              <p class="tiny muted">Ücretsiz Firebase RTDB (test modu) adresini gir; her 4 saniyede bir hesaplar, konular, yorumlar, anketler ve DM’ler cihazlar arasında otomatik eşitlenir.</p>
-              <div class="split-2">
-                <label class="field-label">Veritabanı URL
-                  <input id="syncFbUrl" type="url" placeholder="https://faruk-e6aed-default-rtdb.firebaseio.com" />
-                </label>
-                <label class="field-label">Demo Oda Kodu
-                  <input id="syncFbChannel" type="text" maxlength="40" value="demo-ortak" placeholder="demo-ortak" />
-                </label>
-              </div>
-              <label class="field-label">İsteğe bağlı auth anahtarı (genelde boş bırak)
-                <input id="syncFbAuth" type="password" placeholder="Opsiyonel" autocomplete="off" />
-              </label>
-              <div class="row-gap" style="margin-top:4px;">
-                <button type="submit" class="btn btn-primary solid-cta btn-sm">Kaydet &amp; Bağlan</button>
-                <button id="syncDefaultBtn" class="btn btn-soft btn-sm hidden" type="button">Varsayılan DB’ye Bağlan</button>
-                <button id="syncNowBtn" class="btn btn-ghost btn-sm hidden" type="button">Şimdi Senkronize Et</button>
-                <button id="syncCopyLinkBtn" class="btn btn-soft btn-sm hidden" type="button">Davet Linki Kopyala</button>
-                <button id="syncDisconnectBtn" class="btn btn-panic btn-sm hidden" type="button">Bağlantıyı Kes</button>
-              </div>
-            </form>
-
-            <form id="syncApiForm" class="sub-card stack-xs">
-              <strong class="small">3. Özel API Sunucu URL (Flask / Node)</strong>
-              <p class="tiny muted">Kendi çalıştırdığın veya yayınladığın backend adresini bağla (CORS açık olmalıdır).</p>
-              <div class="row-gap" style="align-items:flex-end;">
-                <label class="field-label" style="flex:1;min-width:200px;">Sunucu Adresi
-                  <input id="syncApiUrl" type="url" placeholder="https://sunucun.onrender.com" />
-                </label>
-                <button type="submit" class="btn btn-ghost btn-sm">API Bağla</button>
-              </div>
-            </form>
-
-            <div id="syncStatusDetail" class="tiny muted">Yerel demo modu (yalnızca bu cihaz)</div>
+            </details>
             <div id="syncFeedback" class="feedback hidden"></div>
           </div>
 
