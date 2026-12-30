@@ -137,46 +137,76 @@
     field.style.height = `${Math.min(field.scrollHeight, 170)}px`;
   }
 
-  /* ================= PRIVACY-SAFE CLIENT-SIDE EXIF/GPS SCRUBBER ================= */
-  function scrubAndCompressImageFile(file, maxEdge = 960, quality = 0.80) {
-    return new Promise((resolve, reject) => {
-      if (!file || !String(file.type || "").startsWith("image/")) {
-        reject(new Error("Lütfen geçerli bir görsel dosyası seç."));
-        return;
+  const SAFE_RENDER_IMG_RE = /^(?:data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+|\.\/images\/[a-zA-Z0-9._-]+\.(?:webp|png|jpg|jpeg|gif))$/;
+  function safeImgSrc(raw) {
+    const s = String(raw || "").trim();
+    return SAFE_RENDER_IMG_RE.test(s) ? s : "";
+  }
+
+  /* ================= PRIVACY-SAFE CLIENT-SIDE EXIF/GPS SCRUBBER (iOS Safari + Android) ================= */
+  async function loadDrawableImage(file) {
+    if (typeof createImageBitmap === "function") {
+      try {
+        return await createImageBitmap(file, { imageOrientation: "from-image" });
+      } catch {
+        // Fallback below for older WebKit / unsupported formats
       }
-      if (file.size > 18 * 1024 * 1024) {
-        reject(new Error("Görsel çok büyük (en fazla 18 MB)."));
-        return;
-      }
+    }
+    const dataUrl = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error("Görsel okunamadı."));
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error("Görsel biçimi çözümlenemedi."));
-        img.onload = () => {
-          let w = img.naturalWidth || img.width || 640;
-          let h = img.naturalHeight || img.height || 480;
-          if (w > maxEdge || h > maxEdge) {
-            const scale = maxEdge / Math.max(w, h);
-            w = Math.max(1, Math.round(w * scale));
-            h = Math.max(1, Math.round(h * scale));
-          }
-          const canvas = document.createElement("canvas");
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext("2d");
-          ctx.fillStyle = window.GATheme.getMode() === "dark" ? "#0b0a0f" : "#ffffff";
-          ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          let out = canvas.toDataURL("image/webp", quality);
-          if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/jpeg", quality);
-          if (out.length > 920_000) out = canvas.toDataURL("image/jpeg", 0.64);
-          resolve(out);
-        };
-        img.src = String(reader.result);
-      };
+      reader.onload = () => resolve(String(reader.result));
       reader.readAsDataURL(file);
     });
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Görsel biçimi çözümlenemedi. iPhone'da HEIC yerine JPEG/ekran görüntüsü deneyebilirsin."));
+      img.onload = () => resolve(img);
+      img.src = dataUrl;
+    });
+  }
+
+  async function scrubAndCompressImageFile(file, maxEdge = 820, quality = 0.72) {
+    const mime = String(file?.type || "").toLowerCase();
+    const extOk = /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(String(file?.name || ""));
+    if (!file || (!mime.startsWith("image/") && !extOk)) {
+      throw new Error("Lütfen geçerli bir görsel dosyası seç.");
+    }
+    if (file.size > 18 * 1024 * 1024) {
+      throw new Error("Görsel çok büyük (en fazla 18 MB).");
+    }
+    const srcImg = await loadDrawableImage(file);
+    try {
+      let w = srcImg.naturalWidth || srcImg.width || 640;
+      let h = srcImg.naturalHeight || srcImg.height || 480;
+      if (w > maxEdge || h > maxEdge) {
+        const scale = maxEdge / Math.max(w, h);
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = window.GATheme.getMode() === "dark" ? "#0b0a0f" : "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(srcImg, 0, 0, w, h);
+      let out = canvas.toDataURL("image/webp", quality);
+      if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/jpeg", quality);
+      if (out.length > 480_000) out = canvas.toDataURL("image/jpeg", 0.58);
+      if (out.length > 480_000) {
+        const c2 = document.createElement("canvas");
+        c2.width = Math.max(1, Math.round(w * 0.72));
+        c2.height = Math.max(1, Math.round(h * 0.72));
+        c2.getContext("2d").drawImage(canvas, 0, 0, c2.width, c2.height);
+        out = c2.toDataURL("image/jpeg", 0.54);
+      }
+      return out;
+    } finally {
+      if (srcImg && typeof srcImg.close === "function") {
+        try { srcImg.close(); } catch {}
+      }
+    }
   }
 
   /* ================= HYDRATE ICONS ================= */
@@ -534,7 +564,7 @@
 
   /* ================= GALLERY, POLLS, FEED ================= */
   function renderGalleryHtml(p) {
-    const imgs = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+    const imgs = Array.isArray(p.images) ? p.images.map(safeImgSrc).filter(Boolean) : [];
     if (!imgs.length) return "";
     const blurred = Boolean(p.images_sensitive) && !state.unblurredPosts.has(p.id);
     const countClass = `count-${Math.min(3, imgs.length)}`;
@@ -547,7 +577,7 @@
           </div>` : ""}
         ${imgs.slice(0, 3).map((src, idx) => `
           <button type="button" class="gal-item open-lightbox-btn" data-pid="${p.id}" data-idx="${idx}" aria-label="Görseli büyüt (${idx + 1}/${imgs.length})">
-            <img src="${src}" alt="Anonim paylaşılan görsel ${idx + 1}" />
+            <img src="${src}" loading="lazy" decoding="async" alt="Anonim paylaşılan görsel ${idx + 1}" />
           </button>`).join("")}
       </div>`;
   }
@@ -753,7 +783,8 @@
           loadPosts();
           return;
         }
-        openLightbox(p.images || [], Number(b.dataset.idx || 0));
+    const imgs = (p.images || []).map(safeImgSrc).filter(Boolean);
+        openLightbox(imgs, Number(b.dataset.idx || 0));
       };
     });
     container.querySelectorAll(".open-post-menu-btn").forEach((b) => {
@@ -930,7 +961,8 @@
     list.innerHTML = ordered.length
       ? ordered.map((c) => {
           const parent = c.parent_id ? byId.get(c.parent_id) : null;
-          const imgHtml = c.image_url ? `<img class="comment-img open-cimg-btn" src="${c.image_url}" alt="Yanıt görseli" data-src="${c.image_url}" />` : "";
+          const safeCImg = safeImgSrc(c.image_url);
+          const imgHtml = safeCImg ? `<img class="comment-img open-cimg-btn" src="${safeCImg}" loading="lazy" decoding="async" alt="Yanıt görseli" data-src="${safeCImg}" />` : "";
           return `
             <div class="comment-item${parent ? " nested" : ""}" id="comment-${c.id}">
               <div class="comment-head">
@@ -1654,6 +1686,7 @@
   function renderSyncPanelState(st) {
     const badge = $("#syncStatusBadge");
     const detail = $("#syncStatusDetail");
+    const defBtn = $("#syncDefaultBtn");
     const nowBtn = $("#syncNowBtn");
     const copyBtn = $("#syncCopyLinkBtn");
     const discBtn = $("#syncDisconnectBtn");
@@ -1661,7 +1694,7 @@
 
     if (badge) {
       if (st.state === "connected") {
-        badge.textContent = cfg?.mode === "api" ? "Sunucu API" : "Canlı Bağlı";
+        badge.textContent = cfg?.mode === "api" ? "Sunucu API" : (cfg?.isDefault ? "Canlı · faruk-e6aed" : "Canlı Bağlı");
         badge.className = "pill pill-live";
       } else if (st.state === "connecting") {
         badge.textContent = "Bağlanıyor…";
@@ -1676,6 +1709,7 @@
     }
     if (detail) detail.textContent = st.message || "";
     const isFb = Boolean(cfg && cfg.mode === "firebase");
+    if (defBtn) defBtn.classList.toggle("hidden", isFb && cfg.url === window.GASync.DEFAULT_FIREBASE_URL);
     if (nowBtn) nowBtn.classList.toggle("hidden", !isFb);
     if (copyBtn) copyBtn.classList.toggle("hidden", !cfg);
     if (discBtn) discBtn.classList.toggle("hidden", !cfg);
@@ -1691,10 +1725,13 @@
     if (!window.GASync) return;
     const cfg = window.GASync.loadConfig();
     if (cfg?.mode === "firebase") {
-      if ($("#syncFbUrl")) $("#syncFbUrl").value = cfg.url || "";
+      if ($("#syncFbUrl")) $("#syncFbUrl").value = cfg.url || window.GASync.DEFAULT_FIREBASE_URL || "";
       if ($("#syncFbChannel")) $("#syncFbChannel").value = cfg.channel || "demo-ortak";
     } else if (cfg?.mode === "api") {
       if ($("#syncApiUrl")) $("#syncApiUrl").value = cfg.url || "";
+      if ($("#syncFbUrl") && !$("#syncFbUrl").value) $("#syncFbUrl").value = window.GASync.DEFAULT_FIREBASE_URL || "";
+    } else {
+      if ($("#syncFbUrl") && !$("#syncFbUrl").value) $("#syncFbUrl").value = window.GASync.DEFAULT_FIREBASE_URL || "";
     }
     renderSyncPanelState(window.GASync.getStatus());
   }
@@ -1780,6 +1817,26 @@
       }
     };
 
+    const defBtn = $("#syncDefaultBtn");
+    if (defBtn) {
+      defBtn.onclick = async () => {
+        try {
+          await window.GASync.reconnectDefaultFirebase();
+          hydrateSyncFormInputs();
+          const boot = await api("/api/bootstrap");
+          state.meta = boot;
+          state.user = boot.user || null;
+          renderMetadataSelectors();
+          renderAuthState();
+          await loadPosts();
+          loadFriendsBadge();
+          showFeedback($("#syncFeedback"), "Varsayılan canlı veritabanına (faruk-e6aed) bağlanıldı!", true);
+        } catch (err) {
+          showFeedback($("#syncFeedback"), err.message, false);
+        }
+      };
+    }
+
     $("#syncNowBtn").onclick = async () => {
       const res = await window.GASync.syncNow();
       if (res.ok) toast("Senkronizasyon tamamlandı.");
@@ -1833,10 +1890,53 @@
     });
   }
 
+  function bindMobileViewportAndModalLock() {
+    const syncLock = () => {
+      const anyOpen = $$(".modal, .lightbox").some((el) => !el.classList.contains("hidden"));
+      document.body.classList.toggle("modal-open", anyOpen);
+    };
+    const obs = new MutationObserver(syncLock);
+    $$(".modal, .lightbox").forEach((el) => obs.observe(el, { attributes: true, attributeFilter: ["class"] }));
+    syncLock();
+
+    if (window.visualViewport) {
+      const applyKb = () => {
+        const inset = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
+        document.documentElement.style.setProperty("--kb-inset", `${Math.round(inset)}px`);
+        document.body.classList.toggle("kb-open", inset > 120);
+      };
+      window.visualViewport.addEventListener("resize", applyKb);
+      window.visualViewport.addEventListener("scroll", applyKb);
+      applyKb();
+    }
+  }
+
+  function applyComposerDeepLink() {
+    try {
+      const sp = new URLSearchParams(location.search);
+      const rKey = sp.get("region") || "";
+      const prov = sp.get("province") || "";
+      if (!rKey || !state.meta?.regions?.some((r) => r.key === rKey)) return;
+      const regSel = $("#postRegion");
+      const provSel = $("#postProvince");
+      if (regSel) {
+        regSel.value = rKey;
+        regSel.dispatchEvent(new Event("change"));
+      }
+      if (provSel && prov) {
+        provSel.value = prov;
+      }
+      if (history?.replaceState) history.replaceState(null, "", location.pathname + location.hash);
+      toast(`${prov || rKey} için anonim sayaç seçildi — paylaşımını yazabilirsin.`);
+      if (state.user) openComposerModal();
+    } catch {}
+  }
+
   async function init() {
     hydrateStaticIcons();
     window.GATheme.applyTheme(undefined, undefined, false);
     loadSavedPosts();
+    bindMobileViewportAndModalLock();
 
     let syncInit = { fromHash: false, cfg: null };
     if (window.GASync && typeof window.GASync.init === "function") {
@@ -1859,6 +1959,13 @@
     if (syncInit.fromHash) toast("Canlı demo bağlantısı davet linkiyle etkinleştirildi!");
     await loadPosts();
     loadFriendsBadge();
+    if (location.hash === "#sync") {
+      switchMode("settings");
+      if (history?.replaceState) history.replaceState(null, "", location.pathname + location.search);
+      setTimeout(() => $("#syncSettingsCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    } else {
+      applyComposerDeepLink();
+    }
   }
 
   init().catch((err) => console.error("Güvenli Alan init error:", err));

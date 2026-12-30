@@ -1,5 +1,5 @@
 /* Güvenli Alan — Lightweight Offline/PWA Service Worker (iOS Safari & Android Chrome) */
-const CACHE_NAME = "guvenlialan-pwa-v6";
+const CACHE_NAME = "guvenlialan-pwa-v7";
 const CORE_ASSETS = [
   "./",
   "./index.html",

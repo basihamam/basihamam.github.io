@@ -248,7 +248,7 @@
             <span class="tiny muted" id="aiGuestNotice"></span>
             <label class="row-gap tiny muted" style="gap:6px;">
               <span>İsteğe bağlı il/bölge analizi:</span>
-              <select id="aiRegionSelect" class="compact-select" style="min-height:28px;font-size:13px;">
+              <select id="aiRegionSelect" class="compact-select" style="min-height:32px;">
                 <option value="">Seçme</option>
               </select>
             </label>
@@ -324,7 +324,7 @@
               <h2>Canlı Demo Sunucu &amp; Veri Paylaşımı</h2>
               <span id="syncStatusBadge" class="pill">Yerel Demo</span>
             </div>
-            <p class="small muted">GitHub Pages statik olduğu için varsayılan olarak her telefon kendi verisini <code>localStorage</code> içinde saklar. Arkadaşının mesajlarını görebilmek için aşağıdan <strong>JSON aktarımı</strong> yapabilir ya da ücretsiz bir <strong>Firebase Realtime Database</strong> / özel sunucu bağlayabilirsin.</p>
+            <p class="small muted">Varsayılan olarak ortak <strong>Firebase Realtime Database</strong> (<code>faruk-e6aed</code>) canlı senkronizasyonu açıktır; cihazlar arası hesaplar, konular, görseller, anketler ve DM’ler otomatik eşitlenir. İstersen aşağıdan yerel moda dönebilir, <strong>JSON aktarımı</strong> yapabilir ya da farklı bir Firebase/API sunucusu bağlayabilirsin.</p>
             <div class="warning-inline tiny"><strong>Demo uyarısı:</strong> Bu senkronizasyon yalnızca test/demo mesajları içindir. Paylaşılan demo odasına erişen herkes test kayıtlarını görebilir; gerçek isim, adres veya hassas bilgi yazmayın. Kişisel AI sohbet geçmişi paylaşılmaz.</div>
 
             <div class="sub-card stack-xs">
@@ -344,7 +344,7 @@
               <p class="tiny muted">Ücretsiz Firebase RTDB (test modu) adresini gir; her 4 saniyede bir hesaplar, konular, yorumlar, anketler ve DM’ler cihazlar arasında otomatik eşitlenir.</p>
               <div class="split-2">
                 <label class="field-label">Veritabanı URL
-                  <input id="syncFbUrl" type="url" placeholder="https://proje-default-rtdb.firebaseio.com" />
+                  <input id="syncFbUrl" type="url" placeholder="https://faruk-e6aed-default-rtdb.firebaseio.com" />
                 </label>
                 <label class="field-label">Demo Oda Kodu
                   <input id="syncFbChannel" type="text" maxlength="40" value="demo-ortak" placeholder="demo-ortak" />
@@ -355,6 +355,7 @@
               </label>
               <div class="row-gap" style="margin-top:4px;">
                 <button type="submit" class="btn btn-primary solid-cta btn-sm">Kaydet &amp; Bağlan</button>
+                <button id="syncDefaultBtn" class="btn btn-soft btn-sm hidden" type="button">Varsayılan DB’ye Bağlan</button>
                 <button id="syncNowBtn" class="btn btn-ghost btn-sm hidden" type="button">Şimdi Senkronize Et</button>
                 <button id="syncCopyLinkBtn" class="btn btn-soft btn-sm hidden" type="button">Davet Linki Kopyala</button>
                 <button id="syncDisconnectBtn" class="btn btn-panic btn-sm hidden" type="button">Bağlantıyı Kes</button>
@@ -503,7 +504,7 @@
         <div class="between" style="flex-wrap:wrap;gap:10px;">
           <label class="row-gap tiny muted" style="gap:6px;">
             <span>Kategori:</span>
-            <select id="postNeed" style="width:auto;min-height:34px;font-size:14px;"></select>
+            <select id="postNeed" class="compact-select" style="width:auto;min-height:36px;"></select>
           </label>
           <button type="submit" class="btn btn-primary solid-cta">Paylaş</button>
         </div>

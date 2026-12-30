@@ -9,9 +9,12 @@
   "use strict";
 
   const SYNC_CFG_KEY = "guvenli_alan_sync_cfg_v1";
+  const DEFAULT_FIREBASE_URL = "https://faruk-e6aed-default-rtdb.firebaseio.com";
   const DEFAULT_CHANNEL = "demo-ortak";
   let pollTimer = null;
   let syncing = false;
+  let lastRemoteEtag = "";
+  let lastEtagUrl = "";
   let lastStatus = { state: "off", message: "Yerel demo modu (yalnızca bu cihaz)", lastAt: null };
   let listeners = [];
 
@@ -57,23 +60,43 @@
     return `${u.origin}${u.pathname}`.replace(/\/+$/, "");
   }
 
+  function defaultFirebaseConfig() {
+    return {
+      mode: "firebase",
+      url: DEFAULT_FIREBASE_URL,
+      channel: DEFAULT_CHANNEL,
+      auth: "",
+      isDefault: true,
+    };
+  }
+
   function loadConfig() {
     try {
       const raw = localStorage.getItem(SYNC_CFG_KEY);
-      if (!raw) return null;
+      if (!raw) return defaultFirebaseConfig();
       const cfg = JSON.parse(raw);
-      if (!cfg || !cfg.mode || cfg.mode === "off") return null;
+      if (!cfg || !cfg.mode) return defaultFirebaseConfig();
+      if (cfg.mode === "off") return null;
       return cfg;
     } catch {
-      return null;
+      return defaultFirebaseConfig();
     }
   }
 
   function saveConfig(cfg) {
     try {
-      if (!cfg || cfg.mode === "off") localStorage.removeItem(SYNC_CFG_KEY);
-      else localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg));
+      if (!cfg || cfg.mode === "off") {
+        localStorage.setItem(SYNC_CFG_KEY, JSON.stringify({ mode: "off" }));
+      } else {
+        localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg));
+      }
     } catch {}
+  }
+
+  function asArray(val) {
+    if (Array.isArray(val)) return val.filter((x) => x !== null && x !== undefined);
+    if (val && typeof val === "object") return Object.values(val).filter((x) => x !== null && x !== undefined);
+    return [];
   }
 
   function endpointFor(cfg) {
@@ -104,7 +127,7 @@
 
     // Track current logged-in user by alias so ID remapping never signs anyone out
     const localUsers = ensureArr(out, "users");
-    const remoteUsers = Array.isArray(remoteDb.users) ? remoteDb.users : [];
+    const remoteUsers = asArray(remoteDb.users);
     const currentUserObj = currentSessionUid != null ? localUsers.find((u) => Number(u.id) === Number(currentSessionUid)) : null;
     const currentAliasKey = currentUserObj ? String(currentUserObj.alias || "").toLowerCase() : null;
 
@@ -151,7 +174,7 @@
     // Rooms by slug
     const localRooms = ensureArr(out, "rooms");
     const roomSlugs = new Set(localRooms.map((r) => r.slug));
-    (Array.isArray(remoteDb.rooms) ? remoteDb.rooms : []).forEach((rr) => {
+    asArray(remoteDb.rooms).forEach((rr) => {
       if (!rr || !rr.slug || roomSlugs.has(rr.slug)) return;
       localRooms.push({ ...rr, created_by: rr.created_by ? mapUid(rr.created_by) : null });
       roomSlugs.add(rr.slug);
@@ -170,7 +193,7 @@
     });
 
     const remotePidToLocalPid = new Map();
-    (Array.isArray(remoteDb.posts) ? remoteDb.posts : []).forEach((rp) => {
+    asArray(remoteDb.posts).forEach((rp) => {
       if (!rp || !rp.title) return;
       const ak = remoteUserAlias.get(Number(rp.author_id)) || "";
       const k = postKey(ak, rp.title, rp.created_at);
@@ -202,7 +225,7 @@
       optMap.set(`${o.post_id}|${o.label}`, o);
     });
     const remoteOidToLocalOid = new Map();
-    (Array.isArray(remoteDb.poll_options) ? remoteDb.poll_options : []).forEach((ro) => {
+    asArray(remoteDb.poll_options).forEach((ro) => {
       const lpid = mapPid(ro.post_id);
       if (!lpid) return;
       const k = `${lpid}|${ro.label}`;
@@ -233,7 +256,7 @@
       cMap.set(cKey(c.post_id, userAliasByLocalId.get(Number(c.author_id)), c.content, c.created_at), c);
     });
     const remoteCidToLocalCid = new Map();
-    const sortedRemoteComments = [...(Array.isArray(remoteDb.comments) ? remoteDb.comments : [])].sort(
+    const sortedRemoteComments = [...asArray(remoteDb.comments)].sort(
       (a, b) => Number(a.id || 0) - Number(b.id || 0)
     );
     sortedRemoteComments.forEach((rc) => {
@@ -263,7 +286,7 @@
     const addUnique = (arrName, remoteArr, mapFn, keyFn) => {
       const localArr = ensureArr(out, arrName);
       const seen = new Set(localArr.map(keyFn));
-      (Array.isArray(remoteArr) ? remoteArr : []).forEach((item) => {
+      asArray(remoteArr).forEach((item) => {
         const mapped = mapFn(item);
         if (!mapped) return;
         const k = keyFn(mapped);
@@ -327,7 +350,7 @@
       frMap.set(`${sk}|${rk}`, r);
     });
     const statusRank = { pending: 1, declined: 2, accepted: 3 };
-    (Array.isArray(remoteDb.friend_requests) ? remoteDb.friend_requests : []).forEach((rr) => {
+    asArray(remoteDb.friend_requests).forEach((rr) => {
       const sk = remoteUserAlias.get(Number(rr.sender_id)) || "";
       const rk = remoteUserAlias.get(Number(rr.receiver_id)) || "";
       if (!sk || !rk) return;
@@ -381,7 +404,7 @@
         )
       );
     });
-    (Array.isArray(remoteDb.direct_messages) ? remoteDb.direct_messages : []).forEach((rd) => {
+    asArray(remoteDb.direct_messages).forEach((rd) => {
       const sa = remoteUserAlias.get(Number(rd.sender_id)) || "";
       const ra = remoteUserAlias.get(Number(rd.receiver_id)) || "";
       if (!sa || !ra) return;
@@ -420,7 +443,7 @@
       bumpSeq("reg", r.id);
       regMap.set(`${r.region_key}|${r.province_name}|${r.topic_key}`, r);
     });
-    (Array.isArray(remoteDb.regional_stats) ? remoteDb.regional_stats : []).forEach((rr) => {
+    asArray(remoteDb.regional_stats).forEach((rr) => {
       if (!rr || !rr.region_key || !rr.topic_key) return;
       const k = `${rr.region_key}|${rr.province_name || ""}|${rr.topic_key}`;
       if (regMap.has(k)) {
@@ -445,7 +468,7 @@
       bumpSeq("survey", s.id);
       svSeen.add(`${s.anonymous_code}|${s.phase}|${s.created_at}`);
     });
-    (Array.isArray(remoteDb.effectiveness_surveys) ? remoteDb.effectiveness_surveys : []).forEach((rs) => {
+    asArray(remoteDb.effectiveness_surveys).forEach((rs) => {
       if (!rs || !rs.anonymous_code || !rs.phase) return;
       const k = `${rs.anonymous_code}|${rs.phase}|${rs.created_at}`;
       if (svSeen.has(k)) return;
@@ -455,7 +478,46 @@
       changed = true;
     });
 
-    // Recount poll_options & post_supports accurately when votes/supports are synced
+    // Recount poll_options, post_supports & comment_helpful accurately (never drop seeded baseline counts)
+    const pollVotesByOpt = new Map();
+    ensureArr(out, "poll_votes").forEach((v) => {
+      const oid = Number(v.option_id);
+      pollVotesByOpt.set(oid, (pollVotesByOpt.get(oid) || 0) + 1);
+    });
+    localOpts.forEach((o) => {
+      const counted = pollVotesByOpt.get(Number(o.id)) || 0;
+      if (counted > Number(o.vote_count || 0)) {
+        o.vote_count = counted;
+        changed = true;
+      }
+    });
+
+    const supportsByPost = new Map();
+    ensureArr(out, "post_supports").forEach((s) => {
+      const pid = Number(s.post_id);
+      supportsByPost.set(pid, (supportsByPost.get(pid) || 0) + 1);
+    });
+    localPosts.forEach((p) => {
+      const counted = supportsByPost.get(Number(p.id)) || 0;
+      if (counted > Number(p.support_count || 0)) {
+        p.support_count = counted;
+        changed = true;
+      }
+    });
+
+    const helpfulByComment = new Map();
+    ensureArr(out, "comment_helpful").forEach((h) => {
+      const cid = Number(h.comment_id);
+      helpfulByComment.set(cid, (helpfulByComment.get(cid) || 0) + 1);
+    });
+    localComments.forEach((c) => {
+      const counted = helpfulByComment.get(Number(c.id)) || 0;
+      if (counted > Number(c.helpful_count || 0)) {
+        c.helpful_count = counted;
+        changed = true;
+      }
+    });
+
     const nextSessionUid = currentAliasKey ? (localUserIdByAlias.get(currentAliasKey) || currentSessionUid) : currentSessionUid;
     return { db: out, changed, sessionUid: nextSessionUid };
   }
@@ -469,33 +531,47 @@
     return copy;
   }
 
-  /* ================= FIREBASE RTDB REST SYNC ================= */
-  async function syncWithFirebase(pushFirst = false) {
+  /* ================= FIREBASE RTDB REST SYNC (ETag + optimistic retry) ================= */
+  async function syncWithFirebase(pushFirst = false, _retry = 0) {
     const cfg = loadConfig();
     if (!cfg || cfg.mode !== "firebase") return { ok: false, reason: "off" };
-    if (syncing) return { ok: false, reason: "busy" };
+    if (syncing && _retry === 0) return { ok: false, reason: "busy" };
     if (typeof window.guvenliAlanGetDb !== "function" || typeof window.guvenliAlanReplaceDb !== "function") {
       return { ok: false, reason: "no_static_backend" };
     }
     const url = endpointFor(cfg);
     if (!url) return { ok: false, reason: "no_url" };
 
+    if (lastEtagUrl !== url) {
+      lastRemoteEtag = "";
+      lastEtagUrl = url;
+    }
+
     syncing = true;
     try {
       const localDb = window.guvenliAlanGetDb();
-      const getRes = await fetch(url, { method: "GET", headers: { Accept: "application/json" } });
+      const getHeaders = { Accept: "application/json", "X-Firebase-ETag": "true" };
+      const getRes = await fetch(url, { method: "GET", headers: getHeaders, cache: "no-store" });
       if (!getRes.ok) {
         if (getRes.status === 401 || getRes.status === 403) {
           throw new Error("Veritabanı okuma izni reddedildi (Firebase Rules kontrol edin).");
         }
         throw new Error(`Sunucu yanıtı: HTTP ${getRes.status}`);
       }
+      const remoteEtag = getRes.headers.get("ETag") || getRes.headers.get("etag") || "";
+      if (!pushFirst && remoteEtag && remoteEtag === lastRemoteEtag && remoteEtag !== "null_etag") {
+        const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        emitStatus("connected", `Canlı bağlı · Oda: ${sanitizeChannel(cfg.channel)} · Son: ${nowStr}`);
+        return { ok: true, changed: false, pushed: false, skippedByEtag: true };
+      }
+
       const remoteData = await getRes.json();
       const sessionUid = typeof window.guvenliAlanGetSessionUid === "function" ? window.guvenliAlanGetSessionUid() : null;
 
+      const remoteHasData = remoteData && typeof remoteData === "object" && asArray(remoteData.users).length > 0;
       let workingDb = localDb;
       let localChanged = false;
-      if (remoteData && typeof remoteData === "object" && Array.isArray(remoteData.users)) {
+      if (remoteHasData) {
         const merged = mergeDatabases(localDb, remoteData, sessionUid);
         workingDb = merged.db;
         localChanged = merged.changed;
@@ -504,30 +580,40 @@
         }
       }
 
-      // Check whether remote needs our changes (new channel or pushFirst or local has entries missing remotely)
+      // Check whether remote needs our changes (empty channel, explicit pushFirst, or missing records)
       const remoteNeedsPush =
         pushFirst ||
-        !remoteData ||
-        !Array.isArray(remoteData.users) ||
+        !remoteHasData ||
         mergeDatabases(remoteData, workingDb, null).changed;
 
       if (remoteNeedsPush) {
         const payload = buildShareableSnapshot(workingDb);
+        const putHeaders = { "Content-Type": "application/json", "X-Firebase-ETag": "true" };
+        if (remoteEtag) putHeaders["If-Match"] = remoteEtag;
         const putRes = await fetch(url, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: putHeaders,
           body: JSON.stringify(payload),
         });
+        if (putRes.status === 412 && _retry < 2) {
+          // Concurrent update from another device: re-fetch and merge safely instead of overwriting
+          syncing = false;
+          return syncWithFirebase(true, _retry + 1);
+        }
         if (!putRes.ok) {
           if (putRes.status === 401 || putRes.status === 403) {
             throw new Error("Veritabanı yazma izni reddedildi (Firebase Rules kontrol edin).");
           }
           throw new Error(`Yazma hatası: HTTP ${putRes.status}`);
         }
+        const nextEtag = putRes.headers.get("ETag") || putRes.headers.get("etag") || "";
+        if (nextEtag) lastRemoteEtag = nextEtag;
+      } else if (remoteEtag) {
+        lastRemoteEtag = remoteEtag;
       }
 
       const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      emitStatus("connected", `Canlı demo bağlı · Oda: ${sanitizeChannel(cfg.channel)} · Son: ${nowStr}`);
+      emitStatus("connected", `Canlı bağlı · Oda: ${sanitizeChannel(cfg.channel)} · Son: ${nowStr}`);
       if (localChanged) emitDataUpdated();
       return { ok: true, changed: localChanged, pushed: remoteNeedsPush };
     } catch (err) {
@@ -591,9 +677,15 @@
 
   function disconnect() {
     stopPolling();
-    saveConfig(null);
+    lastRemoteEtag = "";
+    saveConfig({ mode: "off" });
     emitStatus("off", "Yerel demo modu (yalnızca bu cihaz)");
     emitDataUpdated();
+  }
+
+  async function reconnectDefaultFirebase() {
+    lastRemoteEtag = "";
+    return connectFirebase(DEFAULT_FIREBASE_URL, DEFAULT_CHANNEL, "");
   }
 
   function buildShareLink() {
@@ -691,12 +783,15 @@
   }
 
   window.GASync = {
+    DEFAULT_FIREBASE_URL,
+    DEFAULT_CHANNEL,
     init,
     loadConfig,
     getApiBase,
     getStatus: () => lastStatus,
     onStatus: (fn) => { listeners.push(fn); fn(lastStatus); },
     connectFirebase,
+    reconnectDefaultFirebase,
     connectApiServer,
     disconnect,
     syncNow: () => syncWithFirebase(true),

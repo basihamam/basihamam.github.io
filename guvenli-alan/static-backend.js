@@ -441,7 +441,7 @@
   const VALID_POST_TYPES = new Set(["post", "forum", "poll", "qa"]);
   const VALID_REGIONS = new Set(META.REGIONS.map((r) => r.key));
   const VALID_REACTIONS = new Set(META.REACTION_TYPES.map((r) => r.key));
-  const SAFE_DATA_IMG_RE = /^data:image\/(?:jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/;
+  const SAFE_DATA_IMG_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/;
 
   function sanitizeSingleImage(raw) {
     if (typeof raw !== "string") return "";

@@ -390,12 +390,20 @@
     wrap.addEventListener("touchmove", (e) => {
       if (pinch && e.touches.length === 2) {
         e.preventDefault();
-        const factor = dist(e.touches[0], e.touches[1]) / pinch.startDist;
+        const [a, b] = [e.touches[0], e.touches[1]];
+        const midX = (a.clientX + b.clientX) / 2;
+        const midY = (a.clientY + b.clientY) / 2;
+        const factor = dist(a, b) / pinch.startDist;
         const targetZoom = Math.max(1, Math.min(4.5, pinch.startZoom * factor));
+        const rect = wrap.getBoundingClientRect();
         const [, , bw, bh] = state.baseBox;
+        const vw = bw / targetZoom;
+        const vh = bh / targetZoom;
+        const relX = (midX - rect.left) / Math.max(1, rect.width);
+        const relY = (midY - rect.top) / Math.max(1, rect.height);
         state.zoom = targetZoom;
-        state.panX = pinch.fx - (bw / targetZoom) / 2;
-        state.panY = pinch.fy - (bh / targetZoom) / 2;
+        state.panX = pinch.fx - relX * vw;
+        state.panY = pinch.fy - relY * vh;
         applySvgZoomBox();
       } else if (tPan && e.touches.length === 1 && state.zoom > 1.02) {
         const dx = e.touches[0].clientX - tPan.x;
@@ -422,6 +430,11 @@
         tPan = null;
       }
     }, { passive: true });
+
+    // Prevent iOS Safari from zooming the whole page during map pinch gestures
+    ["gesturestart", "gesturechange"].forEach((ev) => {
+      wrap.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    });
 
     // Ctrl/Meta wheel zoom on desktop trackpad/mouse
     wrap.addEventListener("wheel", (e) => {
@@ -550,8 +563,17 @@
             <strong class="tiny" style="color:${domCat.color};">${escapeHtml(state.selectedCityName)} için öne çıkan ilk adım:</strong>
             <p class="tiny muted">${escapeHtml(domCat.first_steps[0])}</p>
           </div>` : ""}
+        ${prov ? `<a class="btn btn-soft btn-sm" style="margin-top:6px;width:100%;" href="./index.html?region=${encodeURIComponent(prov.region)}&province=${encodeURIComponent(state.selectedCityName)}">${escapeHtml(state.selectedCityName)} için anonim paylaşım aç →</a>` : ""}
       </div>`;
-    $("#openCatalogFromInspectorBtn").onclick = () => switchView("catalog");
+    $("#openCatalogFromInspectorBtn").onclick = () => {
+      switchView("catalog");
+      const target = document.getElementById(`catalog-${rec.dominant_topic}`);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.add("is-highlighted");
+        setTimeout(() => target.classList.remove("is-highlighted"), 2000);
+      }
+    };
   }
 
   function renderRegionOverview() {
@@ -652,7 +674,7 @@
         .slice(0, 4);
       const total = a.topic_totals.find((t) => t.topic_key === c.key)?.total || 0;
       return `
-        <article class="problem-card" style="border-top-color:${c.color};">
+        <article class="problem-card" id="catalog-${escapeHtml(c.key)}" style="border-top-color:${c.color};">
           <div class="between">
             <h3 style="color:${c.color};">${escapeHtml(c.label)}</h3>
             <span class="pill num">${total} kayıt</span>
@@ -827,11 +849,39 @@
     });
   }
 
+  function renderAnalizSyncState(st) {
+    const badge = $("#analizSyncBadge");
+    const footer = $("#demoModeFooter");
+    const cfg = window.GASync ? window.GASync.loadConfig() : null;
+    if (badge) {
+      if (st.state === "connected") {
+        badge.textContent = cfg?.mode === "api" ? "Sunucu API" : (cfg?.isDefault ? "Canlı · faruk-e6aed" : "Canlı Bağlı");
+        badge.className = "pill pill-live sync-pill-link";
+      } else if (st.state === "connecting") {
+        badge.textContent = "Bağlanıyor…";
+        badge.className = "pill pill-warn sync-pill-link";
+      } else if (st.state === "error") {
+        badge.textContent = "Çevrimdışı";
+        badge.className = "pill pill-err sync-pill-link";
+      } else {
+        badge.textContent = "Yerel Demo";
+        badge.className = "pill sync-pill-link";
+      }
+    }
+    if (footer && st.state === "connected") footer.textContent = st.message;
+  }
+
   async function init() {
     hydrateIcons();
     window.GATheme.applyTheme(undefined, undefined, false);
 
-    if (typeof window.guvenliAlanStaticApi === "function") {
+    if (window.GASync && typeof window.GASync.init === "function") {
+      window.GASync.onStatus(renderAnalizSyncState);
+      window.GASync.init();
+      window.addEventListener("guvenli:syncupdate", () => {
+        Promise.all([reloadAnalytics(), reloadResearch()]).catch(() => {});
+      });
+    } else if (typeof window.guvenliAlanStaticApi === "function") {
       $("#demoModeFooter").textContent = "Statik güvenli mod · Veriler yalnızca cihazında (localStorage) tutulur";
     }
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
